@@ -17,7 +17,7 @@ App nativo para macOS 26+ (SwiftUI + Liquid Glass) que mostra informações que 
   </tr>
   <tr>
     <td align="center"><img src="docs/screenshots/settings-pt.png" width="330"><br><sub>Ajustes</sub></td>
-    <td align="center"><img src="docs/screenshots/about-pt.png" width="330"><br><sub>Sobre e doações</sub></td>
+    <td align="center"><img src="docs/screenshots/about-tab-pt.png" width="330"><br><sub>Sobre e doações</sub></td>
   </tr>
 </table>
 

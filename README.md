@@ -17,7 +17,7 @@ A native app for macOS 26+ (SwiftUI + Liquid Glass) that shows the information m
   </tr>
   <tr>
     <td align="center"><img src="docs/screenshots/settings-en.png" width="330"><br><sub>Settings</sub></td>
-    <td align="center"><img src="docs/screenshots/about-en.png" width="330"><br><sub>About and donations</sub></td>
+    <td align="center"><img src="docs/screenshots/about-tab-en.png" width="330"><br><sub>About and donations</sub></td>
   </tr>
 </table>
 
