@@ -440,7 +440,9 @@ final class BluetoothStore {
     func makeDefaultOutput(_ id: String) {
         guard let out = device(id)?.audio?.outputID else { return }
         if AudioSystem.setDefaultDevice(out, output: true) {
-            update(id) { $0.audio?.isDefaultOutput = true }
+            for i in devices.indices where devices[i].audio != nil {
+                devices[i].audio?.isDefaultOutput = devices[i].id == id
+            }
         }
     }
 

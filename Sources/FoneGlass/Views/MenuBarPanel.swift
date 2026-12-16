@@ -140,10 +140,13 @@ private struct MenuDeviceSection: View {
     }
 
     private var nameText: some View {
-        Text(device.name)
-            .font(.callout.weight(.semibold))
-            .lineLimit(1)
-            .truncationMode(.tail)
+        HStack(spacing: 6) {
+            Text(device.name)
+                .font(.callout.weight(.semibold))
+                .lineLimit(1)
+                .truncationMode(.tail)
+            if device.isConnected, device.audio?.isDefaultOutput == true { OutputDot() }
+        }
     }
 
     @ViewBuilder private var batteries: some View {

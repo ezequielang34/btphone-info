@@ -131,7 +131,10 @@ struct SidebarRow: View {
                 .frame(width: 28, height: 28)
                 .foregroundStyle(device.isConnected ? device.kind.accent : .secondary)
             VStack(alignment: .leading, spacing: 1) {
-                Text(device.name).lineLimit(1)
+                HStack(spacing: 6) {
+                    Text(device.name).lineLimit(1)
+                    if device.isConnected, device.audio?.isDefaultOutput == true { OutputDot() }
+                }
                 Text(subtitle)
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -152,6 +155,19 @@ struct SidebarRow: View {
         if device.isWired { return L("Conectado · %@", device.connection.label) }
         if let codec = device.displayCodec { return L("Conectado · %@", codec) }
         return L("Conectado")
+    }
+}
+
+/// Bolinha verde ao lado do dispositivo por onde o som do Mac está saindo.
+struct OutputDot: View {
+    var body: some View {
+        Circle()
+            .fill(Color.green.gradient)
+            .frame(width: 7, height: 7)
+            .shadow(color: .green.opacity(0.6), radius: 2)
+            .help(L("Saída de som atual"))
+            .accessibilityElement()
+            .accessibilityLabel(L("Saída de som atual"))
     }
 }
 

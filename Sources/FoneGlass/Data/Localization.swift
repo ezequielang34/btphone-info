@@ -177,6 +177,7 @@ private let translations: [String: (String, String)] = [
     "Conectando…": ("Connecting…", "Conectando…"),
     "Conectar": ("Connect", "Conectar"),
     "saída de áudio atual": ("current audio output", "salida de audio actual"),
+    "Saída de som atual": ("Current sound output", "Salida de sonido actual"),
     "Este fone não informa a bateria ao macOS. Muitos modelos de terceiros só enviam esse dado pelo app do fabricante ou quando o perfil de chamada (HFP) está ativo.":
         ("These headphones don't report their battery to macOS. Many third-party models only send it through the maker's app or while the call profile (HFP) is active.",
          "Estos auriculares no informan la batería a macOS. Muchos modelos de terceros solo envían ese dato desde la app del fabricante o cuando el perfil de llamada (HFP) está activo."),
