@@ -19,17 +19,35 @@ enum SystemProbe {
     /// `logWindow`: quanto do log ler. A primeira leitura usa uma janela longa
     /// para achar o modo atual; as seguintes só acompanham as mudanças.
     static func read(logWindow: String = "20s") -> Result {
+        var result = readProfiler()
+        // Dá um instante para o bluetoothd escrever a linha AuLQ disparada acima.
+        Thread.sleep(forTimeInterval: 0.35)
+        let log = readLog(window: logWindow)
+        result.links = log.links
+        result.listeningModes = log.listeningModes
+        result.listeningConfigs = log.listeningConfigs
+        return result
+    }
+
+    /// Só o `system_profiler` (cerca de 0,1 s): nome completo, fabricante, produto, firmware.
+    static func readProfiler() -> Result {
         var result = Result()
         if let json = run("/usr/sbin/system_profiler", ["SPBluetoothDataType", "-json"]) {
             parseProfiler(json, into: &result)
         }
-        // Dá um instante para o bluetoothd escrever a linha AuLQ disparada acima.
-        Thread.sleep(forTimeInterval: 0.35)
-        let predicate = "process == \"bluetoothd\" AND (eventMessage CONTAINS \"AuLQ\" "
-            + "OR eventMessage BEGINSWITH \"Listening Mode is set to\" "
-            + "OR eventMessage BEGINSWITH \"Listening Mode Configs is set to\")"
-        if let log = run("/usr/bin/log", ["show", "--last", logWindow, "--style", "compact", "--predicate", predicate]) {
-            parseLinkQuality(log, into: &result)
+        return result
+    }
+
+    /// O log do bluetoothd. Janelas longas demoram (30 min ≈ 6 s), por isso a busca
+    /// longa, só pelo modo de escuta, é feita à parte, depois que o resto já apareceu.
+    static func readLog(window: String, listeningOnly: Bool = false) -> Result {
+        var result = Result()
+        let listening = "eventMessage BEGINSWITH \"Listening Mode is set to\" "
+            + "OR eventMessage BEGINSWITH \"Listening Mode Configs is set to\""
+        let predicate = "process == \"bluetoothd\" AND ("
+            + (listeningOnly ? listening : "eventMessage CONTAINS \"AuLQ\" OR " + listening) + ")"
+        if let log = run("/usr/bin/log", ["show", "--last", window, "--style", "compact", "--predicate", predicate]) {
+            if !listeningOnly { parseLinkQuality(log, into: &result) }
             parseListening(log, into: &result)
         }
         return result

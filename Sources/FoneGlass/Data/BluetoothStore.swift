@@ -94,8 +94,9 @@ final class BluetoothStore {
             }
         }
         connector.startMonitoring()
-        refreshFast()
+        // A leitura do system_profiler começa antes, em paralelo com a primeira leitura local.
         probe()
+        refreshFast()
         fastTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refreshFast() }
         }
@@ -316,26 +317,54 @@ final class BluetoothStore {
     func probe() {
         guard !isProbing else { return }
         isProbing = true
-        let window = didLongProbe ? "20s" : "30m"
+        let first = !didLongProbe
         didLongProbe = true
-        Task.detached(priority: .utility) { [weak self] in
-            let result = SystemProbe.read(logWindow: window)
-            await self?.apply(result)
+        Task.detached(priority: .userInitiated) { [weak self] in
+            // Em etapas, para cada dado aparecer assim que fica pronto:
+            // 1) system_profiler (~0,1 s): nome completo, modelo e, pelo modelo, a versão do Bluetooth;
+            let profiler = SystemProbe.readProfiler()
+            await self?.apply(profiler, final: false)
+            // 2) log recente (~1 s): codec, bitrate, sinal e mudanças de modo;
+            try? await Task.sleep(for: .milliseconds(350))   // tempo para o bluetoothd escrever a linha AuLQ
+            let recent = SystemProbe.readLog(window: "20s")
+            await self?.apply(recent, final: true)
+            // 3) só na abertura: o modo de escuta atual, que pode estar até 30 min atrás no log.
+            if first {
+                let older = SystemProbe.readLog(window: "30m", listeningOnly: true)
+                await self?.applyOlderModes(older)
+            }
         }
     }
 
-    private func apply(_ result: SystemProbe.Result) {
-        isProbing = false
-        lastProbe = Date()
+    /// Modos vindos da busca longa: não sobrepõem um modo mais novo já visto.
+    private func applyOlderModes(_ result: SystemProbe.Result) {
+        for (id, mode) in result.listeningModes where knownModes[id] == nil {
+            knownModes[id] = mode
+            rememberForModel(id, mode: Int(mode))
+        }
+        for (id, configs) in result.listeningConfigs where knownConfigs[id] == nil {
+            knownConfigs[id] = configs
+            rememberForModel(id, configs: Int(configs))
+        }
+        refreshFast()
+    }
+
+    private func apply(_ result: SystemProbe.Result, final: Bool = true) {
+        if final {
+            isProbing = false
+            lastProbe = Date()
+        }
         if var c = result.controller {
             if c.lmpVersion == nil { c.lmpVersion = controller?.lmpVersion }
             controller = c
         }
         profilerDevices.merge(result.devices) { _, new in new }
-        if !didScanVersions {
-            // Uma vez por abertura: fones conectados antes do app abrir (até 3 h atrás).
+        if !didScanVersions, !result.devices.isEmpty {
+            // Uma vez por abertura, depois de saber o modelo de cada fone: busca no log (lenta,
+            // ~1 min para 3 h) só se algum fone Bluetooth ainda não tem a versão guardada.
             didScanVersions = true
-            if connectedAudio.contains(where: { $0.remoteLMPVersion == nil }) { scanVersions(window: "3h") }
+            refreshFast()
+            if connectedAudio.contains(where: { !$0.isWired && $0.remoteLMPVersion == nil }) { scanVersions(window: "3h") }
         }
         for link in result.links {
             links[link.deviceName.normalizedName] = link
@@ -611,3 +640,4 @@ final class ConnectionHelper: NSObject {
         onComplete?(id, status)
     }
 }
+
