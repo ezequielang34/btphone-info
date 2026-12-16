@@ -134,6 +134,10 @@ enum SystemProbe {
             let entry = chunk.replacingOccurrences(of: "{", with: "").replacingOccurrences(of: "}", with: "")
             guard let name = firstMatch(#"DvNm '([^']*)'"#, in: entry) else { continue }
             let time = firstMatch(#"Time: ([0-9\-]+ [0-9:.]+)"#, in: entry).flatMap { formatter.date(from: $0) }
+            // Fone conectado mas sem áudio passando por ele: o bluetoothd registra a
+            // entrada com tudo zerado (0 kbps, RSSI 0, banda Unknown). Não é leitura real.
+            let bitrate = firstMatch(#"BtRt (\d+) Kbps"#, in: entry).flatMap(Int.init) ?? 0
+            guard bitrate > 0 else { continue }
             result.links.append(LinkQuality(
                 deviceName: name,
                 bitrateKbps: firstMatch(#"BtRt (\d+) Kbps"#, in: entry).flatMap(Int.init),
@@ -142,7 +146,7 @@ enum SystemProbe {
                 jitterBufferMs: firstMatch(#"JtBf (\d+) ms"#, in: entry).flatMap(Int.init),
                 noiseFloor: firstMatch(#"NsFl (-?\d+)"#, in: entry).flatMap(Int.init),
                 retransmissionPercent: firstMatch(#"RtmR (\d+)%"#, in: entry).flatMap(Int.init),
-                rssi: firstMatch(#"RSSI (-?\d+)"#, in: entry).flatMap(Int.init),
+                rssi: firstMatch(#"RSSI (-?\d+)"#, in: entry).flatMap(Int.init).flatMap { $0 == 0 ? nil : $0 },
                 snr: firstMatch(#"SNR (-?\d+)"#, in: entry).flatMap(Int.init),
                 timestamp: time ?? Date()))
         }

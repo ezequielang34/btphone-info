@@ -158,7 +158,7 @@ final class BluetoothStore {
                     device.link = link
                     if device.rssi == nil { device.rssi = link.rssi }
                 }
-                if device.rssi == nil { device.rssi = prof?.rssi }
+                if device.rssi == nil, let r = prof?.rssi, r != 0 { device.rssi = r }
                 appendSample(for: id, rssi: device.rssi, bitrate: device.link?.bitrateKbps)
             } else {
                 device.battery = prof?.battery ?? BatteryInfo()

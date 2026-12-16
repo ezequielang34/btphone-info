@@ -46,8 +46,14 @@ struct FoneGlassApp: App {
             let store = store, popup = popup
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(4))
-                guard let d = store.devices.first(where: { $0.isConnected && $0.kind.isAudio })
-                    ?? store.devices.first(where: { $0.kind.isAudio }) else { return }
+                // `--test-popup AirPods` escolhe o fone cujo nome contém o texto dado.
+                let args = CommandLine.arguments
+                let filter = args.firstIndex(of: "--test-popup").flatMap { i in
+                    i + 1 < args.count && !args[i + 1].hasPrefix("--") ? args[i + 1] : nil }
+                let audio = store.devices.filter { $0.kind.isAudio }
+                guard let d = audio.first(where: { d in filter.map { d.name.localizedCaseInsensitiveContains($0) } ?? false && d.isConnected })
+                    ?? audio.first(where: \.isConnected) ?? audio.first else { return }
+                store.selectedID = d.id
                 popup.show(d, connected: true)
                 try? await Task.sleep(for: .seconds(6))
                 popup.show(d, connected: false)
