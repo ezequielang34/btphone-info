@@ -278,7 +278,7 @@ private let translations: [String: (String, String)] = [
     "Versão %@ disponível": ("Version %@ available", "Versión %@ disponible"),
     // Equalizador
     "O arquivo não tem filtros que o equalizador entenda. Use o formato ParametricEQ do AutoEq.": ("The file has no filters the equalizer understands. Use AutoEq's ParametricEQ format.", "El archivo no tiene filtros que el ecualizador entienda. Usa el formato ParametricEQ de AutoEq."),
-    "O arquivo tem %@ filtros, e o equalizador tem 15 bandas.": ("The file has %@ filters, and the equalizer has 15 bands.", "El archivo tiene %@ filtros y el ecualizador tiene 15 bandas."),
+    "O arquivo tem %@ filtros, e o equalizador tem 30 bandas.": ("The file has %@ filters, and the equalizer has 30 bands.", "El archivo tiene %@ filtros y el ecualizador tiene 30 bandas."),
     "Perfil importado": ("Profile imported", "Perfil importado"),
     "Importar perfil do AutoEq": ("Import AutoEq profile", "Importar perfil de AutoEq"),
     "Escolha o arquivo ParametricEQ.txt baixado do autoeq.app.": ("Choose the ParametricEQ.txt file downloaded from autoeq.app.", "Elige el archivo ParametricEQ.txt descargado de autoeq.app."),
@@ -302,7 +302,7 @@ private let translations: [String: (String, String)] = [
     "Excluir o perfil “%@”?": ("Delete the “%@” profile?", "¿Eliminar el perfil «%@»?"),
     "Excluir": ("Delete", "Eliminar"),
     "Equalizador": ("Equalizer", "Ecualizador"),
-    "Equalizador paramétrico de 15 bandas": ("15-band parametric equalizer", "Ecualizador paramétrico de 15 bandas"),
+    "Equalizador paramétrico de 30 bandas": ("30-band parametric equalizer", "Ecualizador paramétrico de 30 bandas"),
     "Ligado": ("On", "Activado"),
     "Abrir Ajustes de Privacidade": ("Open Privacy Settings", "Abrir ajustes de privacidad"),
     "Vale para todo o som do Mac, na saída atual. Na primeira vez, o macOS pede a permissão de Gravação de Áudio do Sistema: o som só passa pelos filtros e volta para o fone, nada é gravado.": ("Applies to all Mac audio on the current output. The first time, macOS asks for System Audio Recording permission: the sound only passes through the filters and goes back to your headphones, nothing is recorded.", "Se aplica a todo el sonido del Mac en la salida actual. La primera vez, macOS pide el permiso de Grabación de audio del sistema: el sonido solo pasa por los filtros y vuelve a los auriculares, no se graba nada."),

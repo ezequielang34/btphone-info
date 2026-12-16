@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Aba Equalizador: equalizador paramétrico de 15 bandas aplicado ao som do Mac.
+/// Aba Equalizador: equalizador paramétrico de 30 bandas aplicado ao som do Mac.
 struct EqualizerView: View {
     var body: some View {
         @Bindable var eq = EqualizerStore.shared
@@ -103,7 +103,7 @@ private struct EQStatusCard: View {
             }
             HStack(alignment: .center, spacing: 14) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(L("Equalizador paramétrico de 15 bandas"))
+                    Text(L("Equalizador paramétrico de 30 bandas"))
                         .font(.title3.weight(.semibold))
                     statusLine
                 }
@@ -298,7 +298,7 @@ struct EQCurveView: View {
                 for band in eq.bands {
                     let pt = CGPoint(x: x(band.frequency, size), y: y(band.gain, size))
                     let selected = band.id == eq.selectedBand
-                    let r: CGFloat = selected ? 8 : 5
+                    let r: CGFloat = selected ? 7 : 4
                     let dot = Path(ellipseIn: CGRect(x: pt.x - r, y: pt.y - r, width: r * 2, height: r * 2))
                     ctx.fill(dot, with: .color(selected ? .white : .mint))
                     if selected { ctx.stroke(dot, with: .color(.mint), lineWidth: 3) }
@@ -362,44 +362,58 @@ struct EQCurveView: View {
     }
 }
 
-// MARK: - 15 bandas
+// MARK: - 30 bandas
 
 private struct EQBandsCard: View {
     var body: some View {
         let eq = EqualizerStore.shared
+        let half = (eq.bands.count + 1) / 2
         GlassCard(title: L("Bandas"), symbol: "slider.vertical.3", tint: .mint) {
-            HStack(alignment: .top, spacing: 4) {
-                ForEach(eq.bands) { band in
-                    let selected = band.id == eq.selectedBand
-                    VStack(spacing: 8) {
-                        Text(EQFormat.gain(band.gain))
-                            .font(.caption2.monospacedDigit().weight(.semibold))
-                            .foregroundStyle(band.gain == 0 ? .secondary : .primary)
-                        VerticalSlider(value: Binding(get: { band.gain },
-                                                      set: { v in
-                                                          eq.selectedBand = band.id
-                                                          if eq.bands.indices.contains(band.id) { eq.bands[band.id].gain = v }
-                                                      }),
-                                       range: EQ.gainRange, step: 0.5)
-                            .frame(height: 170)
-                        Image(systemName: band.type.symbol)
-                            .font(.system(size: 9))
-                            .foregroundStyle(.secondary)
-                            .opacity(band.type == .peak ? 0 : 1)
-                        Text(EQFormat.frequency(band.frequency))
-                            .font(.caption2.monospacedDigit())
-                            .foregroundStyle(selected ? .primary : .secondary)
-                    }
-                    .padding(.vertical, 8)
-                    .frame(maxWidth: .infinity)
-                    .background(selected ? Color.mint.opacity(0.15) : .clear, in: .rect(cornerRadius: 12))
-                    .contentShape(.rect)
-                    .onTapGesture { eq.selectedBand = band.id }
-                }
+            // Duas fileiras de 15: graves e médios em cima, médios e agudos embaixo.
+            VStack(spacing: 6) {
+                EQBandRow(bands: Array(eq.bands.prefix(half)))
+                EQBandRow(bands: Array(eq.bands.dropFirst(half)))
             }
             Text(L("Clique duas vezes num controle para zerar a banda."))
                 .font(.caption)
                 .foregroundStyle(.secondary)
+        }
+    }
+}
+
+private struct EQBandRow: View {
+    let bands: [EQBand]
+
+    var body: some View {
+        let eq = EqualizerStore.shared
+        HStack(alignment: .top, spacing: 4) {
+            ForEach(bands) { band in
+                let selected = band.id == eq.selectedBand
+                VStack(spacing: 8) {
+                    Text(EQFormat.gain(band.gain))
+                        .font(.caption2.monospacedDigit().weight(.semibold))
+                        .foregroundStyle(band.gain == 0 ? .secondary : .primary)
+                    VerticalSlider(value: Binding(get: { band.gain },
+                                                  set: { v in
+                                                      eq.selectedBand = band.id
+                                                      if eq.bands.indices.contains(band.id) { eq.bands[band.id].gain = v }
+                                                  }),
+                                   range: EQ.gainRange, step: 0.5)
+                        .frame(height: 130)
+                    Image(systemName: band.type.symbol)
+                        .font(.system(size: 9))
+                        .foregroundStyle(.secondary)
+                        .opacity(band.type == .peak ? 0 : 1)
+                    Text(EQFormat.frequency(band.frequency))
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(selected ? .primary : .secondary)
+                }
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity)
+                .background(selected ? Color.mint.opacity(0.15) : .clear, in: .rect(cornerRadius: 12))
+                .contentShape(.rect)
+                .onTapGesture { eq.selectedBand = band.id }
+            }
         }
     }
 }

@@ -39,15 +39,17 @@ struct EQProfile: Codable, Equatable, Identifiable {
 }
 
 enum EQ {
-    static let bandCount = 15
+    static let bandCount = 30
     static let gainRange: ClosedRange<Double> = -15...15
     static let preampRange: ClosedRange<Double> = -24...6
     static let qRange: ClosedRange<Double> = 0.1...10
     static let frequencyRange: ClosedRange<Double> = 20...20_000
-    /// 15 bandas em 2/3 de oitava, de 25 Hz a 16 kHz.
-    static let defaultFrequencies: [Double] = [25, 40, 63, 100, 160, 250, 400, 630,
-                                               1_000, 1_600, 2_500, 4_000, 6_300, 10_000, 16_000]
-    static let defaultQ = 1.4
+    /// 30 bandas em 1/3 de oitava (frequências ISO), de 25 Hz a 20 kHz.
+    static let defaultFrequencies: [Double] = [25, 31.5, 40, 50, 63, 80, 100, 125, 160, 200,
+                                               250, 315, 400, 500, 630, 800, 1_000, 1_250, 1_600, 2_000,
+                                               2_500, 3_150, 4_000, 5_000, 6_300, 8_000, 10_000, 12_500, 16_000, 20_000]
+    /// Bandas um pouco mais largas que 1/3 de oitava: vizinhas se somam sem ondular a curva.
+    static let defaultQ = 2.0
 
     static func bands(_ gains: [Double]) -> [EQBand] {
         defaultFrequencies.enumerated().map { i, f in
@@ -55,9 +57,10 @@ enum EQ {
         }
     }
 
-    /// Pré-ganho que evita distorção: compensa o maior reforço.
+    /// Pré-ganho que evita distorção: compensa o pico da curva (bandas vizinhas se somam).
     static func safePreamp(for bands: [EQBand]) -> Double {
-        -max(0, bands.map(\.gain).max() ?? 0).rounded(.up)
+        let peak = EQResponse.curve(bands: bands, preamp: 0).map(\.1).max() ?? 0
+        return -min(max(0, (peak * 2).rounded(.up) / 2), -preampRange.lowerBound)
     }
 
     private static func preset(_ id: String, _ name: String, _ gains: [Double]) -> EQProfile {
@@ -66,21 +69,82 @@ enum EQ {
     }
 
     /// Pré-definições. O nome é traduzido na hora de mostrar (`displayName`).
+    /// Os ganhos foram calculados para reproduzir a curva das pré-definições de 15 bandas.
     static let presets: [EQProfile] = [
         preset("flat", "Plano", Array(repeating: 0, count: bandCount)),
-        preset("bass", "Reforço de graves", [6, 6, 5, 4, 3, 1.5, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
-        preset("bassCut", "Menos graves", [-6, -5, -4, -3, -2, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
-        preset("treble", "Reforço de agudos", [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 5]),
-        preset("vocal", "Voz", [-3, -3, -2, -1, 0, 1, 2, 3, 3, 3, 2, 1, 0, 0, 0]),
-        preset("speech", "Podcast e fala", [-6, -5, -3, -1, 0, 1, 2, 3, 3, 2, 1, 0, -1, -2, -3]),
-        preset("rock", "Rock", [4, 4, 3, 1, -1, -2, -1, 0, 1, 2, 3, 4, 4, 3, 3]),
-        preset("electronic", "Eletrônica", [5, 5, 4, 2, 0, -1, -1, 0, 0, 1, 2, 3, 3, 3, 2]),
-        preset("classical", "Clássica", [3, 3, 2, 1, 0, 0, 0, 0, 0, 0, 1, 2, 2, 3, 3]),
-        preset("loudness", "Loudness", [5, 4, 3, 1, 0, -1, -1, 0, 0, 0, 1, 2, 3, 3, 2]),
-        preset("deharsh", "Menos sibilância", [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, -3, -4, -2, 0]),
+        preset("bass", "Reforço de graves",
+               [4.5, 4, 4, 3.5, 3.5, 3, 2.5, 2.5, 2, 1.5, 1, 0.5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+        preset("bassCut", "Menos graves",
+               [-4.5, -3.5, -3.5, -3, -2.5, -2.5, -2, -1.5, -1.5, -1, -0.5, -0.5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+        preset("treble", "Reforço de agudos",
+               [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.5, 0.5, 1, 1.5, 1.5, 2, 2.5, 2.5, 3, 3, 3.5, 3.5, 3]),
+        preset("vocal", "Voz",
+               [-2.5, -2, -2, -1.5, -1.5, -1, -0.5, -0.5, 0, 0.5, 0.5, 1, 1.5, 1.5, 2, 2, 2, 2, 2, 1.5, 1.5, 1, 0.5, 0.5, 0, 0, 0, 0, 0, 0]),
+        preset("speech", "Podcast e fala",
+               [-4.5, -3.5, -3, -2.5, -2, -1.5, -1, -0.5, 0, 0.5, 0.5, 1, 1.5, 1.5, 2, 2, 2, 1.5, 1.5, 1, 0.5, 0.5, 0, -0.5, -0.5, -1, -1.5, -1.5, -2, -2]),
+        preset("rock", "Rock",
+               [3, 2.5, 2.5, 2.5, 2, 1.5, 0.5, 0, -0.5, -1, -1, -1, -0.5, -0.5, 0, 0.5, 0.5, 1, 1.5, 1.5, 2, 2.5, 2.5, 2.5, 2.5, 2.5, 2, 2, 2, 1.5]),
+        preset("electronic", "Eletrônica",
+               [3.5, 3.5, 3, 3, 2.5, 2, 1.5, 0.5, 0, -0.5, -0.5, -0.5, -0.5, -0.5, 0, 0, 0, 0.5, 0.5, 1, 1.5, 1.5, 2, 2, 2, 2, 2, 1.5, 1.5, 1]),
+        preset("classical", "Clássica",
+               [2.5, 2, 2, 1.5, 1.5, 1, 0.5, 0.5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.5, 0.5, 1, 1, 1.5, 1.5, 1.5, 2, 2, 2, 1.5]),
+        preset("loudness", "Loudness",
+               [3.5, 3, 2.5, 2.5, 2, 1.5, 1, 0.5, 0, -0.5, -0.5, -0.5, -0.5, -0.5, 0, 0, 0, 0, 0, 0.5, 0.5, 1, 1.5, 1.5, 2, 2, 2, 1.5, 1.5, 1]),
+        preset("deharsh", "Menos sibilância",
+               [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -0.5, -0.5, -1.5, -2, -2.5, -2.5, -2, -1.5, -0.5, 0, 0]),
     ]
 
     static func isPreset(_ id: String) -> Bool { id.hasPrefix("preset.") }
+
+    // MARK: Bandas de versões anteriores
+
+    /// Completa uma lista com menos bandas (perfis de 15 bandas, filtros do AutoEq) até `bandCount`.
+    /// As bandas acrescentadas ficam zeradas, então o som não muda.
+    static func filled(_ bands: [EQBand]) -> [EQBand] {
+        guard bands.count < bandCount else { return Array(bands.prefix(bandCount)) }
+        var result = bands
+        let spare = defaultFrequencies.filter { f in !bands.contains { abs(log2($0.frequency / f)) < 0.15 } }
+        for f in spare where result.count < bandCount {
+            result.append(EQBand(id: result.count, frequency: f, gain: 0, q: defaultQ, type: .peak))
+        }
+        for f in defaultFrequencies where result.count < bandCount {
+            result.append(EQBand(id: result.count, frequency: f, gain: 0, q: defaultQ, type: .peak))
+        }
+        result.sort { $0.frequency < $1.frequency }
+        for i in result.indices { result[i].id = i }
+        return result
+    }
+
+    /// Pré-definições da versão de 15 bandas, para reconhecer quem as usava sem alterar.
+    private static let legacyFrequencies: [Double] = [25, 40, 63, 100, 160, 250, 400, 630,
+                                                      1_000, 1_600, 2_500, 4_000, 6_300, 10_000, 16_000]
+    private static let legacyPresetGains: [String: [Double]] = [
+        "flat": Array(repeating: 0, count: 15),
+        "bass": [6, 6, 5, 4, 3, 1.5, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        "bassCut": [-6, -5, -4, -3, -2, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        "treble": [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 5],
+        "vocal": [-3, -3, -2, -1, 0, 1, 2, 3, 3, 3, 2, 1, 0, 0, 0],
+        "speech": [-6, -5, -3, -1, 0, 1, 2, 3, 3, 2, 1, 0, -1, -2, -3],
+        "rock": [4, 4, 3, 1, -1, -2, -1, 0, 1, 2, 3, 4, 4, 3, 3],
+        "electronic": [5, 5, 4, 2, 0, -1, -1, 0, 0, 1, 2, 3, 3, 3, 2],
+        "classical": [3, 3, 2, 1, 0, 0, 0, 0, 0, 0, 1, 2, 2, 3, 3],
+        "loudness": [5, 4, 3, 1, 0, -1, -1, 0, 0, 0, 1, 2, 3, 3, 2],
+        "deharsh": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, -3, -4, -2, 0],
+    ]
+
+    /// Converte os ajustes de um dispositivo salvos com outro número de bandas.
+    /// Uma pré-definição usada sem alteração vira a nova versão dela; o resto é completado.
+    static func upgraded(profileID: String, preamp: Double, bands: [EQBand]) -> (preamp: Double, bands: [EQBand]) {
+        guard bands.count != bandCount else { return (preamp, bands) }
+        if isPreset(profileID), let preset = presets.first(where: { $0.id == profileID }),
+           let gains = legacyPresetGains[String(profileID.dropFirst("preset.".count))],
+           bands.count == gains.count,
+           zip(bands, zip(legacyFrequencies, gains)).allSatisfy({ b, fg in
+               b.frequency == fg.0 && b.gain == fg.1 && b.q == 1.4 && b.type == .peak }) {
+            return (preset.preamp, preset.bands)
+        }
+        return (preamp, filled(bands))
+    }
 }
 
 extension EQProfile {
@@ -156,9 +220,10 @@ enum EQFormat {
     static func frequency(_ f: Double) -> String {
         if f >= 1_000 {
             let k = f / 1_000
-            return (k >= 10 || k == k.rounded() ? String(format: "%.0f", k) : String(format: "%.1f", k)) + "k"
+            return (k == k.rounded() ? String(format: "%.0f", k) : String(format: "%.1f", k)) + "k"
         }
-        return String(format: "%.0f", f)
+        // 31,5 Hz mostra a casa decimal; as demais frequências abaixo de 1 kHz são inteiras.
+        return f < 100 && f != f.rounded() ? String(format: "%.1f", f) : String(format: "%.0f", f)
     }
 
     static func gain(_ g: Double) -> String {
@@ -188,7 +253,7 @@ enum EQImport {
             case .noFilters:
                 L("O arquivo não tem filtros que o equalizador entenda. Use o formato ParametricEQ do AutoEq.")
             case .tooManyFilters(let n):
-                L("O arquivo tem %@ filtros, e o equalizador tem 15 bandas.", "\(n)")
+                L("O arquivo tem %@ filtros, e o equalizador tem 30 bandas.", "\(n)")
             }
         }
     }
@@ -236,15 +301,7 @@ enum EQImport {
                    gain: min(max(f.2, EQ.gainRange.lowerBound), EQ.gainRange.upperBound),
                    q: min(max(f.3, EQ.qRange.lowerBound), EQ.qRange.upperBound), type: f.0)
         }
-        let spare = EQ.defaultFrequencies.filter { f in !bands.contains { abs(log2($0.frequency / f)) < 0.3 } }
-        for f in spare where bands.count < EQ.bandCount {
-            bands.append(EQBand(id: bands.count, frequency: f, gain: 0, q: EQ.defaultQ, type: .peak))
-        }
-        for f in EQ.defaultFrequencies where bands.count < EQ.bandCount {
-            bands.append(EQBand(id: bands.count, frequency: f, gain: 0, q: EQ.defaultQ, type: .peak))
-        }
-        bands.sort { $0.frequency < $1.frequency }
-        for i in bands.indices { bands[i].id = i }
+        bands = EQ.filled(bands)
         return Result(preamp: min(max(preamp, EQ.preampRange.lowerBound), EQ.preampRange.upperBound),
                       bands: bands, used: filters.count, skipped: skipped)
     }

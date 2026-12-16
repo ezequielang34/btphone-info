@@ -71,11 +71,22 @@ final class EqualizerStore {
     }
 
     private init() {
-        let custom = (defaults.data(forKey: Keys.custom))
+        var custom = (defaults.data(forKey: Keys.custom))
             .flatMap { try? JSONDecoder().decode([EQProfile].self, from: $0) } ?? []
-        customProfiles = custom
-        devices = (defaults.data(forKey: Keys.devices))
+        var saved = (defaults.data(forKey: Keys.devices))
             .flatMap { try? JSONDecoder().decode([String: DeviceEQ].self, from: $0) } ?? [:]
+        // Perfis e ajustes da versão de 15 bandas passam para 30 sem mudar o som.
+        var upgradedCustom = false, upgradedDevices = false
+        for i in custom.indices where custom[i].bands.count != EQ.bandCount {
+            custom[i].bands = EQ.filled(custom[i].bands); upgradedCustom = true
+        }
+        for (key, var state) in saved where state.bands.count != EQ.bandCount {
+            let up = EQ.upgraded(profileID: state.profileID, preamp: state.preamp, bands: state.bands)
+            state.preamp = up.preamp; state.bands = up.bands
+            saved[key] = state; upgradedDevices = true
+        }
+        customProfiles = custom
+        devices = saved
 
         let output = AudioSystem.currentOutputDevice()
         outputKey = output?.key
@@ -88,6 +99,8 @@ final class EqualizerStore {
         preamp = flat.preamp
         enabled = false
 
+        if upgradedCustom { persistCustom() }
+        if upgradedDevices { persistDevices() }
         migrateLegacy(to: output)
         load(editingKey)
         installListeners()
@@ -196,11 +209,11 @@ final class EqualizerStore {
                 .flatMap { try? JSONDecoder().decode(EQProfile.self, from: $0) }
             let id = defaults.string(forKey: Keys.legacyProfileID) ?? EQ.presets[0].id
             let base = working ?? (EQ.presets + customProfiles).first { $0.id == id } ?? EQ.presets[0]
+            let profileID = (EQ.presets + customProfiles).contains { $0.id == id } ? id : EQ.presets[0].id
+            let up = EQ.upgraded(profileID: profileID, preamp: base.preamp, bands: base.bands)
             devices[output.key] = DeviceEQ(name: output.name, symbol: output.symbol,
                                            enabled: defaults.bool(forKey: Keys.legacyEnabled),
-                                           profileID: (EQ.presets + customProfiles).contains { $0.id == id } ? id : EQ.presets[0].id,
-                                           preamp: base.preamp,
-                                           bands: base.bands.count == EQ.bandCount ? base.bands : EQ.presets[0].bands)
+                                           profileID: profileID, preamp: up.preamp, bands: up.bands)
             persistDevices()
         }
         for key in [Keys.legacyEnabled, Keys.legacyProfileID, Keys.legacyWorking] { defaults.removeObject(forKey: key) }

@@ -32,9 +32,9 @@ enum ReleaseNotes {
     static let all: [VersionNotes] = [
         VersionNotes(version: "1.1", build: "5", items: [
             .init(kind: .new,
-                  pt: "Aba Equalizador: equalizador paramétrico de 15 bandas para todo o som do Mac, com curva arrastável, 11 pré-definições, pré-amplificação e perfis salvos.",
-                  en: "Equalizer tab: a 15-band parametric equalizer for all Mac audio, with a draggable curve, 11 presets, preamp and saved profiles.",
-                  es: "Pestaña Ecualizador: ecualizador paramétrico de 15 bandas para todo el sonido del Mac, con curva arrastrable, 11 preajustes, preamplificación y perfiles guardados."),
+                  pt: "Aba Equalizador: equalizador paramétrico de 30 bandas (1/3 de oitava) para todo o som do Mac, com curva arrastável, 11 pré-definições, pré-amplificação e perfis salvos.",
+                  en: "Equalizer tab: a 30-band parametric equalizer (1/3 octave) for all Mac audio, with a draggable curve, 11 presets, preamp and saved profiles.",
+                  es: "Pestaña Ecualizador: ecualizador paramétrico de 30 bandas (1/3 de octava) para todo el sonido del Mac, con curva arrastrable, 11 preajustes, preamplificación y perfiles guardados."),
             .init(kind: .new,
                   pt: "Um equalizador para cada dispositivo: ligado ou não, perfil e ajustes ficam guardados por fone, e mudam sozinhos quando você troca a saída do Mac.",
                   en: "One equalizer per device: on/off, profile and settings are kept per headphone and switch by themselves when you change the Mac's output.",

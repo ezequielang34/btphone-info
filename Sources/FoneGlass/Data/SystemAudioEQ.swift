@@ -226,7 +226,7 @@ final class SystemAudioEQ {
 /// A thread de áudio nunca espera a trava: se ela estiver ocupada, usa os
 /// coeficientes do ciclo anterior. Nada aqui aloca memória durante o processamento.
 final class EQRenderState: @unchecked Sendable {
-    static let maxBands = 16
+    static let maxBands = 32
     static let maxChannels = 16
 
     private struct Shared {
