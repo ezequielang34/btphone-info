@@ -1,0 +1,74 @@
+import Foundation
+
+/// Notas de cada versão, que o app mostra na primeira abertura depois de atualizar.
+/// Ao lançar uma versão nova, acrescente uma entrada no topo de `ReleaseNotes.all`.
+struct ReleaseNoteItem: Identifiable, Sendable {
+    enum Kind: CaseIterable, Sendable { case new, improved, fixed }
+    let id = UUID()
+    let kind: Kind
+    let pt: String
+    let en: String
+    let es: String
+
+    var text: String {
+        switch Localizer.current {
+        case .ptBR: pt
+        case .enUS: en
+        case .esES: es
+        }
+    }
+}
+
+struct VersionNotes: Identifiable, Sendable {
+    let version: String
+    let build: String
+    let items: [ReleaseNoteItem]
+    var id: String { version }
+
+    func items(_ kind: ReleaseNoteItem.Kind) -> [ReleaseNoteItem] { items.filter { $0.kind == kind } }
+}
+
+enum ReleaseNotes {
+    static let all: [VersionNotes] = [
+        VersionNotes(version: "1.1", build: "5", items: [
+            .init(kind: .new,
+                  pt: "Aba Equalizador: equalizador paramétrico de 15 bandas para todo o som do Mac, com curva arrastável, 11 pré-definições, pré-amplificação e perfis salvos.",
+                  en: "Equalizer tab: a 15-band parametric equalizer for all Mac audio, with a draggable curve, 11 presets, preamp and saved profiles.",
+                  es: "Pestaña Ecualizador: ecualizador paramétrico de 15 bandas para todo el sonido del Mac, con curva arrastrable, 11 preajustes, preamplificación y perfiles guardados."),
+            .init(kind: .new,
+                  pt: "Importação de perfis do AutoEq: baixe o arquivo “EqualizerAPO ParametricEq” do seu fone no autoeq.app e importe pelo botão ou arrastando o arquivo.",
+                  en: "AutoEq profile import: download your headphones' “EqualizerAPO ParametricEq” file from autoeq.app and import it with the button or by dragging the file.",
+                  es: "Importación de perfiles de AutoEq: descarga el archivo «EqualizerAPO ParametricEq» de tus auriculares en autoeq.app e impórtalo con el botón o arrastrando el archivo."),
+            .init(kind: .new,
+                  pt: "Versão do Bluetooth do fone (por exemplo, 5.3) no card de Áudio.",
+                  en: "The headphones' Bluetooth version (for example, 5.3) in the Audio card.",
+                  es: "Versión de Bluetooth de los auriculares (por ejemplo, 5.3) en la tarjeta de Audio."),
+            .init(kind: .new,
+                  pt: "Aba Atualizações nos Ajustes: avisa quando sai uma versão nova e instala sozinho, depois de conferir o arquivo e a assinatura.",
+                  en: "Updates tab in Settings: tells you when a new version is out and installs it by itself after checking the file and its signature.",
+                  es: "Pestaña Actualizaciones en Ajustes: avisa cuando sale una versión nueva y la instala sola, tras comprobar el archivo y la firma."),
+            .init(kind: .new,
+                  pt: "Esta janela, com as novidades de cada versão.",
+                  en: "This window, with what's new in each version.",
+                  es: "Esta ventana, con las novedades de cada versión."),
+            .init(kind: .improved,
+                  pt: "A bateria continua mostrando a última leitura enquanto o fone está conectado, em vez de sumir.",
+                  en: "Battery keeps showing the last reading while the headphones are connected instead of disappearing.",
+                  es: "La batería sigue mostrando la última lectura mientras los auriculares están conectados, en lugar de desaparecer."),
+            .init(kind: .fixed,
+                  pt: "A porcentagem da bateria aparecia e sumia em fones como o Händz Beatz.",
+                  en: "Battery percentage came and went on headphones like the Händz Beatz.",
+                  es: "El porcentaje de batería aparecía y desaparecía en auriculares como los Händz Beatz."),
+        ]),
+    ]
+
+    /// Notas das versões mais novas que `previous`, da mais nova para a mais antiga.
+    static func since(_ previous: String) -> [VersionNotes] {
+        all.filter { AppVersion.isNewer($0.version, than: previous) }
+    }
+
+    static var current: VersionNotes? {
+        let current = AppVersion.current
+        return all.first { !AppVersion.isNewer($0.version, than: current) && !AppVersion.isNewer(current, than: $0.version) }
+    }
+}

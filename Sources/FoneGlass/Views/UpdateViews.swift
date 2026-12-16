@@ -190,6 +190,15 @@ struct UpdatesSettingsPage: View {
                 .disabled(updater.isBusy)
             }
             statusLine
+            if ReleaseNotes.current != nil {
+                Button {
+                    WhatsNew.showCurrent()
+                } label: {
+                    Label(L("Ver as novidades desta versão"), systemImage: "sparkles")
+                }
+                .buttonStyle(.glass)
+                .controlSize(.small)
+            }
         }
 
         if updater.updateAvailable, let latest = updater.latest {
@@ -266,6 +275,172 @@ struct UpdatesSettingsPage: View {
         if let date = updater.lastCheck {
             Text(L("Última verificação: %@", date.formatted(.relative(presentation: .named))))
                 .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
+// MARK: - Novidades depois de atualizar
+
+@MainActor
+enum WhatsNew {
+    private static var window: NSWindow?
+    private static let lastVersionKey = "lastLaunchedVersion"
+
+    /// Na abertura: se a versão mudou desde a última vez, mostra as notas das versões novas.
+    static func checkOnLaunch() {
+        let defaults = UserDefaults.standard
+        let current = AppVersion.current
+        // A 1.0 não guardava a versão; quem já usava o app tem outros ajustes salvos.
+        let previous = defaults.string(forKey: lastVersionKey) ?? (usedBefore ? "1.0" : nil)
+        defaults.set(current, forKey: lastVersionKey)
+        guard let previous, AppVersion.isNewer(current, than: previous) else { return }
+        let notes = ReleaseNotes.since(previous).filter { !AppVersion.isNewer($0.version, than: current) }
+        guard !notes.isEmpty else { return }
+        Task {
+            try? await Task.sleep(for: .seconds(1.5))
+            show(notes)
+        }
+    }
+
+    /// Notas só da versão instalada (botão da aba Atualizações).
+    static func showCurrent() {
+        if let notes = ReleaseNotes.current { show([notes]) }
+    }
+
+    static func show(_ notes: [VersionNotes]) {
+        let host = NSHostingController(rootView: WhatsNewView(notes: notes))
+        if window == nil {
+            let window = NSWindow(contentViewController: host)
+            window.styleMask = [.titled, .closable, .fullSizeContentView]
+            window.titlebarAppearsTransparent = true
+            window.titleVisibility = .hidden
+            window.isMovableByWindowBackground = true
+            window.isReleasedWhenClosed = false
+            window.identifier = NSUserInterfaceItemIdentifier("whatsnew")
+            self.window = window
+        } else {
+            window?.contentViewController = host
+        }
+        window?.title = L("Novidades do BTPhone Info")
+        window?.center()
+        NSApp.activate()
+        window?.makeKeyAndOrderFront(nil)
+    }
+
+    static func close() {
+        window?.close()
+    }
+
+    private static var usedBefore: Bool {
+        guard let id = Bundle.main.bundleIdentifier,
+              let keys = UserDefaults.standard.persistentDomain(forName: id)?.keys else { return false }
+        let known: Set = ["appearance", "language", "transparency", "showConnectionPopup",
+                          "listeningModes", "listeningModesByModel", "listeningConfigs", "listeningConfigsByModel"]
+        return keys.contains { known.contains($0) || $0.hasPrefix("NSWindow Frame") }
+    }
+}
+
+struct WhatsNewView: View {
+    let notes: [VersionNotes]
+    @Bindable var settings = AppSettings.shared
+
+    var body: some View {
+        ZStack {
+            AmbientBackground(accent: .blue)
+            VStack(alignment: .leading, spacing: 18) {
+                HStack(spacing: 14) {
+                    Image(nsImage: NSApp.applicationIconImage)
+                        .resizable()
+                        .frame(width: 64, height: 64)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(L("Novidades do BTPhone Info"))
+                            .font(.title2.bold())
+                        if let top = notes.first {
+                            Text(L("Versão %@ (build %@)", top.version, top.build))
+                                .font(.callout.weight(.semibold))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 4)
+                                .glassEffect(.regular.tint(.blue.opacity(0.35)), in: .capsule)
+                        }
+                    }
+                }
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        ForEach(notes) { version in
+                            if notes.count > 1 {
+                                Text(L("Versão %@", version.version))
+                                    .font(.headline)
+                            }
+                            ForEach(ReleaseNoteItem.Kind.allCases, id: \.self) { kind in
+                                let items = version.items(kind)
+                                if !items.isEmpty { section(kind, items) }
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
+                }
+                .frame(maxHeight: 400)
+                .fixedSize(horizontal: false, vertical: true)
+                .appGlass(.card, in: .rect(cornerRadius: 18))
+
+                HStack {
+                    Spacer()
+                    Button(L("Continuar")) { WhatsNew.close() }
+                        .buttonStyle(.glassProminent)
+                        .controlSize(.large)
+                        .keyboardShortcut(.defaultAction)
+                }
+            }
+            .padding(.horizontal, 24)
+            .padding(.top, 34)
+            .padding(.bottom, 22)
+        }
+        .frame(width: 500)
+        .environment(\.locale, settings.language.locale)
+    }
+
+    private func section(_ kind: ReleaseNoteItem.Kind, _ items: [ReleaseNoteItem]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(kind.title, systemImage: kind.symbol)
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(kind.tint)
+            ForEach(items) { item in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Circle().fill(kind.tint).frame(width: 6, height: 6)
+                        .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
+                    Text(item.text)
+                        .font(.callout)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+}
+
+extension ReleaseNoteItem.Kind {
+    var title: String {
+        switch self {
+        case .new: L("Novidades")
+        case .improved: L("Melhorias")
+        case .fixed: L("Correções")
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .new: "sparkles"
+        case .improved: "arrow.up.circle.fill"
+        case .fixed: "wrench.and.screwdriver.fill"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .new: .blue
+        case .improved: .orange
+        case .fixed: .green
         }
     }
 }
