@@ -1,15 +1,17 @@
 #!/bin/bash
 # Compila o BTPhone Info e monta "build/BTPhone Info.app".
 #
-#   ./build.sh         uso local (release). Assinatura presa só ao identificador,
-#                      para o macOS não pedir as permissões de novo a cada build.
+#   ./build.sh         uso local (release, só a arquitetura deste Mac).
 #   ./build.sh debug   inclui os modos de diagnóstico (--dump-cc, --test-mode, --test-popup).
-#   ./build.sh dist    versão para distribuir: binário universal (Apple Silicon + Intel),
-#                      hardened runtime, assinatura presa ao binário exato e
-#                      "build/BTPhone-Info-<versão>.zip" pronto para a release.
+#   ./build.sh dist    versão para distribuir: binário universal (Apple Silicon + Intel)
+#                      e "build/BTPhone-Info-<versão>.zip" pronto para a release.
 #
-# O código-fonte e o identificador do bundle mantêm o nome interno FoneGlass,
-# para não perder a permissão de Bluetooth já concedida.
+# Todos os modos usam hardened runtime e a assinatura ad-hoc padrão, presa ao
+# binário exato: nenhum outro app com o mesmo identificador herda as permissões
+# de Bluetooth e Acessibilidade. Por isso o macOS pede as permissões de novo a
+# cada build novo.
+#
+# O código-fonte e o identificador do bundle mantêm o nome interno FoneGlass.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -36,12 +38,10 @@ cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 for lang in pt-BR en es; do mkdir -p "$APP/Contents/Resources/$lang.lproj"; done
 
 BUNDLE_ID="app.foneglass.FoneGlass"
+codesign --force --sign - --identifier "$BUNDLE_ID" --options runtime --timestamp=none "$APP"
+codesign --verify --strict "$APP"
+
 if [ "$MODE" = "dist" ]; then
-    # Requisito designado padrão (hash do binário): as permissões de Bluetooth e
-    # Acessibilidade ficam presas a este binário exato e nenhum outro app com o
-    # mesmo identificador consegue herdá-las.
-    codesign --force --sign - --identifier "$BUNDLE_ID" --options runtime --timestamp=none "$APP"
-    codesign --verify --strict "$APP"
     VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Resources/Info.plist)"
     ZIP="build/BTPhone-Info-$VERSION.zip"
     rm -f "$ZIP"
@@ -49,9 +49,5 @@ if [ "$MODE" = "dist" ]; then
     shasum -a 256 "$ZIP"
     echo "Pronto: $(pwd)/$ZIP"
 else
-    # Requisito designado fixo (só o identificador). Sem isso o requisito vira o
-    # hash do binário, que muda a cada build, e o macOS pede as permissões de novo.
-    codesign --force --sign - --identifier "$BUNDLE_ID" \
-        -r="designated => identifier \"$BUNDLE_ID\"" "$APP"
     echo "Pronto: $(pwd)/$APP"
 fi
