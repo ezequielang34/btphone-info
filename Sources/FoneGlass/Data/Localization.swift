@@ -201,6 +201,8 @@ private let translations: [String: (String, String)] = [
     "Perfil": ("Profile", "Perfil"),
     "Latência de saída": ("Output latency", "Latencia de salida"),
     "Buffer de jitter": ("Jitter buffer", "Búfer de jitter"),
+    "Versão do Bluetooth": ("Bluetooth version", "Versión de Bluetooth"),
+    "A versão é lida quando o fone conecta com o BTPhone Info aberto. Desconecte e conecte de novo para ver.": ("The version is read when the headphones connect while BTPhone Info is open. Disconnect and reconnect to see it.", "La versión se lee cuando los auriculares se conectan con BTPhone Info abierto. Desconéctalos y vuelve a conectarlos para verla."),
     "O microfone do fone está em uso, então o Bluetooth caiu para o perfil de chamada (qualidade baixa, mono).":
         ("The headphone microphone is in use, so Bluetooth dropped to the call profile (low quality, mono).",
          "El micrófono de los auriculares está en uso, así que el Bluetooth bajó al perfil de llamada (baja calidad, mono)."),

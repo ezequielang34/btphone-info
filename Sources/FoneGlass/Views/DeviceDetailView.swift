@@ -267,6 +267,12 @@ struct AudioCard: View {
                     StatTile(label: L("Latência de saída"), value: Fmt.ms(a?.latencyMs), unit: "ms")
                     StatTile(label: L("Buffer de jitter"), value: link?.jitterBufferMs.map(String.init) ?? "—", unit: "ms")
                 }
+                GridRow {
+                    StatTile(label: L("Versão do Bluetooth"), value: device.bluetoothVersion ?? "—")
+                        .help(device.bluetoothVersion == nil
+                              ? L("A versão é lida quando o fone conecta com o BTPhone Info aberto. Desconecte e conecte de novo para ver.")
+                              : "")
+                }
             }
             if a?.isCallProfile == true || a?.micInUse == true {
                 HStack(alignment: .top, spacing: 10) {

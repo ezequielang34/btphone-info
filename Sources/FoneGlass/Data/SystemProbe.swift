@@ -37,6 +37,18 @@ enum SystemProbe {
 
     // MARK: Processo
 
+    /// Versões LMP que o bluetoothd registrou nos últimos segundos ao conectar fones
+    /// clássicos ("Remote classic version information"). O log não diz de qual
+    /// aparelho é cada uma; quem chama associa pelo momento da conexão.
+    static func recentRemoteVersions(seconds: Int) -> [UInt8] {
+        let predicate = #"process == "bluetoothd" AND eventMessage CONTAINS "Remote classic version information""#
+        guard let text = run("/usr/bin/log", ["show", "--last", "\(seconds)s", "--style", "compact", "--predicate", predicate])
+        else { return [] }
+        return text.split(separator: "\n").compactMap { line in
+            firstMatch(#"LMPVersion=([0-9A-Fa-f]+)"#, in: String(line)).flatMap { UInt8($0, radix: 16) }
+        }
+    }
+
     private static func run(_ path: String, _ args: [String]) -> String? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: path)

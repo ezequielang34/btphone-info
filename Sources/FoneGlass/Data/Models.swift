@@ -173,10 +173,18 @@ struct ControllerInfo: Equatable {
 
     var bluetoothVersion: String? {
         guard let lmpVersion else { return nil }
-        let map: [Int: String] = [6: "4.0", 7: "4.1", 8: "4.2", 9: "5.0", 10: "5.1",
-                                  11: "5.2", 12: "5.3", 13: "5.4", 14: "6.0", 15: "6.1", 16: "6.2"]
-        if let v = map[lmpVersion] { return "Bluetooth \(v)" }
+        if let v = BluetoothVersion.name(lmp: lmpVersion) { return "Bluetooth \(v)" }
         return "LMP \(lmpVersion)"
+    }
+}
+
+/// Versão do Bluetooth a partir da versão LMP (tabela "Link Manager Version" do Bluetooth SIG).
+enum BluetoothVersion {
+    static func name(lmp: Int) -> String? {
+        let map: [Int: String] = [0: "1.0b", 1: "1.1", 2: "1.2", 3: "2.0", 4: "2.1", 5: "3.0",
+                                  6: "4.0", 7: "4.1", 8: "4.2", 9: "5.0", 10: "5.1",
+                                  11: "5.2", 12: "5.3", 13: "5.4", 14: "6.0", 15: "6.1", 16: "6.2"]
+        return map[lmp]
     }
 }
 
@@ -249,6 +257,14 @@ struct HeadphoneDevice: Identifiable, Equatable {
     var profiler: ProfilerDevice?
     var audio: AudioRouteInfo?
     var link: LinkQuality?
+    /// Versão LMP informada pelo próprio fone na conexão.
+    var remoteLMPVersion: UInt8? = nil
+
+    /// Ex.: "6.0". Versões que a tabela ainda não conhece aparecem como "LMP n".
+    var bluetoothVersion: String? {
+        guard let lmp = remoteLMPVersion.map(Int.init) else { return nil }
+        return BluetoothVersion.name(lmp: lmp) ?? "LMP \(lmp)"
+    }
 
     var supportsListeningModes: Bool { availableModes.count > 1 }
 

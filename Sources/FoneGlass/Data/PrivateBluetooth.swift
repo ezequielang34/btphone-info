@@ -131,4 +131,15 @@ enum PrivateBT {
     static func codecID(of device: IOBluetoothDevice) -> UInt8? {
         u8(device, "codecType")
     }
+
+    /// Versão LMP do aparelho remoto, trocada na conexão (`getRemoteVersionInfo:lmpVersion:lmpSubversion:`).
+    static func remoteLMPVersion(of device: IOBluetoothDevice) -> UInt8? {
+        typealias Fn = @convention(c) (AnyObject, Selector, UnsafeMutablePointer<UInt16>,
+                                       UnsafeMutablePointer<UInt8>, UnsafeMutablePointer<UInt16>) -> Void
+        guard let (imp, sel) = lookup(device, "getRemoteVersionInfo:lmpVersion:lmpSubversion:") else { return nil }
+        var manufacturer: UInt16 = 0, lmp: UInt8 = 0xFF, subversion: UInt16 = 0
+        unsafeBitCast(imp, to: Fn.self)(device, sel, &manufacturer, &lmp, &subversion)
+        // 0xFF = não informado. 0 (Bluetooth 1.0b) não existe em fones atuais e indica valor vazio.
+        return lmp == 0xFF || lmp == 0 ? nil : lmp
+    }
 }

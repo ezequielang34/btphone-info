@@ -54,6 +54,8 @@ final class BluetoothStore {
     @ObservationIgnored private var batteryProbeRunning = false
     @ObservationIgnored private var lastBatteryProbe = Date.distantPast
     @ObservationIgnored private var batteryProbeInterval: TimeInterval = 60
+    /// Versão LMP de cada fone, lida do log na hora em que ele conecta. Só na memória.
+    @ObservationIgnored private var remoteVersions: [String: UInt8] = [:]
     /// Fones de áudio conectados na última atualização (nil antes da primeira),
     /// usado para detectar conexões e desconexões.
     @ObservationIgnored private var lastConnectedAudio: Set<String>?
@@ -155,6 +157,7 @@ final class BluetoothStore {
                 (device.powerMode, device.sniffIntervalMs) = PrivateBT.powerMode(of: bt)
                 device.codecID = PrivateBT.codecID(of: bt)
                 device.connectionHandle = PrivateBT.u16(bt, "getConnectionHandle")
+                device.remoteLMPVersion = remoteVersions[id] ?? PrivateBT.remoteLMPVersion(of: bt)
 
                 switch bt.getLinkType() {
                 case 0: device.linkType = L("SCO (voz)")
@@ -178,6 +181,7 @@ final class BluetoothStore {
                 if device.rssi == nil, let r = prof?.rssi, r != 0 { device.rssi = r }
                 appendSample(for: id, rssi: device.rssi, bitrate: device.link?.bitrateKbps)
             } else {
+                remoteVersions[id] = nil
                 device.battery = prof?.battery ?? BatteryInfo()
             }
             result.append(device)
@@ -196,9 +200,11 @@ final class BluetoothStore {
 
         let connectedIDs = Set(result.filter { $0.isConnected && $0.kind.isAudio }.map(\.id))
         if let before = lastConnectedAudio {
-            for id in connectedIDs.subtracting(before) {
+            let newlyConnected = connectedIDs.subtracting(before)
+            for id in newlyConnected {
                 if let d = result.first(where: { $0.id == id }) { onConnectionChange?(d, true) }
             }
+            if newlyConnected.count == 1, let id = newlyConnected.first { readVersionAfterConnect(id: id) }
             for id in before.subtracting(connectedIDs) {
                 let d = result.first(where: { $0.id == id }) ?? previousDevices.first(where: { $0.id == id })
                 if let d { onConnectionChange?(d, false) }
@@ -208,6 +214,24 @@ final class BluetoothStore {
         if selectedID == nil || !devices.contains(where: { $0.id == selectedID }) {
             selectedID = (connectedAudio.first ?? audioDevices.first ?? devices.first)?.id
         }
+    }
+
+    // MARK: Versão do Bluetooth do fone
+
+    /// Logo depois que um fone conecta, o bluetoothd registra a versão dele. Só associa
+    /// quando um único fone conectou: com dois ao mesmo tempo não dá para saber qual é qual.
+    private func readVersionAfterConnect(id: String) {
+        Task.detached(priority: .utility) { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            let versions = SystemProbe.recentRemoteVersions(seconds: 12)
+            await self?.applyRemoteVersion(id: id, version: versions.last)
+        }
+    }
+
+    private func applyRemoteVersion(id: String, version: UInt8?) {
+        guard let version, devices.contains(where: { $0.id == id && $0.isConnected }) else { return }
+        remoteVersions[id] = version
+        refreshFast()
     }
 
     // MARK: Bateria por processo auxiliar
