@@ -10,6 +10,10 @@ App nativo para macOS 26+ (SwiftUI + Liquid Glass) que mostra informações que 
   <img src="docs/screenshots/main-pt.png" width="820" alt="Janela principal do BTPhone Info">
 </p>
 
+<p align="center">
+  <img src="docs/screenshots/equalizer-pt.png" width="820" alt="Aba Equalizador">
+</p>
+
 <table align="center">
   <tr>
     <td align="center"><img src="docs/screenshots/panel-pt.png" width="330"><br><sub>Painel da barra de menus</sub></td>
@@ -17,6 +21,10 @@ App nativo para macOS 26+ (SwiftUI + Liquid Glass) que mostra informações que 
   </tr>
   <tr>
     <td align="center"><img src="docs/screenshots/settings-pt.png" width="330"><br><sub>Ajustes</sub></td>
+    <td align="center"><img src="docs/screenshots/updates-pt.png" width="330"><br><sub>Atualizações</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/whatsnew-pt.png" width="330"><br><sub>Novidades depois de atualizar</sub></td>
     <td align="center"><img src="docs/screenshots/about-tab-pt.png" width="330"><br><sub>Sobre e doações</sub></td>
   </tr>
 </table>

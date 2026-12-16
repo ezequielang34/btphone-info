@@ -10,6 +10,10 @@ A native app for macOS 26+ (SwiftUI + Liquid Glass) that shows the information m
   <img src="docs/screenshots/main-en.png" width="820" alt="BTPhone Info main window">
 </p>
 
+<p align="center">
+  <img src="docs/screenshots/equalizer-en.png" width="820" alt="Equalizer tab">
+</p>
+
 <table align="center">
   <tr>
     <td align="center"><img src="docs/screenshots/panel-en.png" width="330"><br><sub>Menu bar panel</sub></td>
@@ -17,6 +21,10 @@ A native app for macOS 26+ (SwiftUI + Liquid Glass) that shows the information m
   </tr>
   <tr>
     <td align="center"><img src="docs/screenshots/settings-en.png" width="330"><br><sub>Settings</sub></td>
+    <td align="center"><img src="docs/screenshots/updates-en.png" width="330"><br><sub>Updates</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/whatsnew-en.png" width="330"><br><sub>What's new after an update</sub></td>
     <td align="center"><img src="docs/screenshots/about-tab-en.png" width="330"><br><sub>About and donations</sub></td>
   </tr>
 </table>
