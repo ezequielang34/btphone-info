@@ -40,9 +40,9 @@ struct EQProfile: Codable, Equatable, Identifiable {
 
 enum EQ {
     static let bandCount = 15
-    static let gainRange: ClosedRange<Double> = -12...12
-    static let preampRange: ClosedRange<Double> = -12...6
-    static let qRange: ClosedRange<Double> = 0.3...8
+    static let gainRange: ClosedRange<Double> = -15...15
+    static let preampRange: ClosedRange<Double> = -24...6
+    static let qRange: ClosedRange<Double> = 0.1...10
     static let frequencyRange: ClosedRange<Double> = 20...20_000
     /// 15 bandas em 2/3 de oitava, de 25 Hz a 16 kHz.
     static let defaultFrequencies: [Double] = [25, 40, 63, 100, 160, 250, 400, 630,
@@ -165,5 +165,107 @@ enum EQFormat {
         var v = (g * 10).rounded() / 10
         if v == 0 { v = 0 }   // evita "-0"
         return (v > 0 ? "+" : "") + String(format: v == v.rounded() ? "%.0f" : "%.1f", v)
+    }
+}
+
+// MARK: - Importação de perfis do AutoEq (formato ParametricEQ do Equalizer APO)
+
+/// Lê arquivos como o "ParametricEQ.txt" do autoeq.app:
+///
+///     Preamp: -13.76 dB
+///     Filter 1: ON LSC Fc 105.0 Hz Gain 8.8 dB Q 0.70
+///     Filter 2: ON PK Fc 20.0 Hz Gain 3.7 dB Q 5.27
+///
+/// Aceita PK/PEQ (pico), LS/LSC/LSQ (prateleira de graves) e HS/HSC/HSQ
+/// (prateleira de agudos). Filtros desligados ou de outros tipos são ignorados.
+enum EQImport {
+    enum Failure: Error {
+        case noFilters
+        case tooManyFilters(Int)
+
+        var message: String {
+            switch self {
+            case .noFilters:
+                L("O arquivo não tem filtros que o equalizador entenda. Use o formato ParametricEQ do AutoEq.")
+            case .tooManyFilters(let n):
+                L("O arquivo tem %@ filtros, e o equalizador tem 15 bandas.", "\(n)")
+            }
+        }
+    }
+
+    struct Result {
+        var preamp: Double
+        var bands: [EQBand]
+        var used: Int
+        var skipped: Int
+    }
+
+    static func parse(_ text: String) throws(Failure) -> Result {
+        var preamp = 0.0
+        var filters: [(EQFilterType, Double, Double, Double)] = []
+        var skipped = 0
+        for raw in text.components(separatedBy: .newlines) {
+            let line = raw.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
+            if line.lowercased().hasPrefix("preamp:") {
+                preamp = number(after: "Preamp:", in: line) ?? 0
+                continue
+            }
+            guard line.lowercased().hasPrefix("filter") else { continue }
+            let words = line.split(separator: " ").map(String.init)
+            guard let onIndex = words.firstIndex(where: { $0 == "ON" || $0 == "OFF" }) else { continue }
+            guard words[onIndex] == "ON", onIndex + 1 < words.count else { skipped += 1; continue }
+            let type: EQFilterType
+            switch words[onIndex + 1].uppercased() {
+            case "PK", "PEQ", "MODAL": type = .peak
+            case "LS", "LSC", "LSQ": type = .lowShelf
+            case "HS", "HSC", "HSQ": type = .highShelf
+            default: skipped += 1; continue
+            }
+            guard let fc = value(after: "Fc", in: words) else { skipped += 1; continue }
+            let gain = value(after: "Gain", in: words) ?? 0
+            let q = value(after: "Q", in: words) ?? 0.707
+            filters.append((type, fc, gain, q))
+        }
+        guard !filters.isEmpty else { throw .noFilters }
+        guard filters.count <= EQ.bandCount else { throw .tooManyFilters(filters.count) }
+
+        // Bandas na ordem das frequências; as que sobram ficam zeradas (não alteram o som).
+        filters.sort { $0.1 < $1.1 }
+        var bands = filters.enumerated().map { i, f in
+            EQBand(id: i, frequency: min(max(f.1, EQ.frequencyRange.lowerBound), EQ.frequencyRange.upperBound),
+                   gain: min(max(f.2, EQ.gainRange.lowerBound), EQ.gainRange.upperBound),
+                   q: min(max(f.3, EQ.qRange.lowerBound), EQ.qRange.upperBound), type: f.0)
+        }
+        let spare = EQ.defaultFrequencies.filter { f in !bands.contains { abs(log2($0.frequency / f)) < 0.3 } }
+        for f in spare where bands.count < EQ.bandCount {
+            bands.append(EQBand(id: bands.count, frequency: f, gain: 0, q: EQ.defaultQ, type: .peak))
+        }
+        for f in EQ.defaultFrequencies where bands.count < EQ.bandCount {
+            bands.append(EQBand(id: bands.count, frequency: f, gain: 0, q: EQ.defaultQ, type: .peak))
+        }
+        bands.sort { $0.frequency < $1.frequency }
+        for i in bands.indices { bands[i].id = i }
+        return Result(preamp: min(max(preamp, EQ.preampRange.lowerBound), EQ.preampRange.upperBound),
+                      bands: bands, used: filters.count, skipped: skipped)
+    }
+
+    /// "Philips SHP9500 ParametricEQ.txt" vira "Philips SHP9500".
+    static func profileName(from url: URL) -> String {
+        var name = url.deletingPathExtension().lastPathComponent
+        for suffix in [" ParametricEQ", " ParametricEq", "_ParametricEQ", "-ParametricEQ", " ParametricEQ (1)"] {
+            if name.hasSuffix(suffix) { name.removeLast(suffix.count) }
+        }
+        name = name.trimmingCharacters(in: .whitespaces)
+        return name.isEmpty ? L("Perfil importado") : name
+    }
+
+    private static func value(after key: String, in words: [String]) -> Double? {
+        guard let i = words.firstIndex(where: { $0.caseInsensitiveCompare(key) == .orderedSame }), i + 1 < words.count
+        else { return nil }
+        return Double(words[i + 1])
+    }
+
+    private static func number(after prefix: String, in line: String) -> Double? {
+        line.dropFirst(prefix.count).split(separator: " ").lazy.compactMap { Double($0) }.first
     }
 }

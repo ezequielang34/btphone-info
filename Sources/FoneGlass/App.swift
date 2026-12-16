@@ -44,6 +44,14 @@ struct FoneGlassApp: App {
         DockController.install()
         _ = EqualizerStore.shared   // religa o equalizador se ele estava ligado
         #if DEBUG
+        if let i = CommandLine.arguments.firstIndex(of: "--import-eq"), i + 1 < CommandLine.arguments.count {
+            // Diagnóstico: importa um ParametricEQ.txt pelo caminho, sem abrir o seletor de arquivos.
+            let url = URL(fileURLWithPath: CommandLine.arguments[i + 1])
+            Task { @MainActor in
+                AppSettings.shared.mainTab = .equalizer
+                EqualizerStore.shared.importFiles([url])
+            }
+        }
         if CommandLine.arguments.contains("--test-popup") {
             // Diagnóstico: mostra o aviso de conexão e depois o de desconexão.
             let store = store, popup = popup

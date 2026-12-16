@@ -27,6 +27,18 @@ struct EqualizerView: View {
                             isPresented: $eq.confirmingDelete) {
             Button(L("Excluir"), role: .destructive) { eq.deleteCurrent() }
         }
+        .alert(eq.importTitle, isPresented: $eq.showingImportResult) {
+            Button("OK") {}
+        } message: {
+            Text(eq.importMessage)
+        }
+        // Arrastar arquivos ParametricEQ.txt para a aba também importa.
+        .dropDestination(for: URL.self) { urls, _ in
+            let files = urls.filter { $0.isFileURL }
+            guard !files.isEmpty else { return false }
+            eq.importFiles(files)
+            return true
+        }
     }
 }
 
@@ -125,6 +137,21 @@ private struct EQProfileCard: View {
                 }
                 .disabled(!eq.canOverwrite)
                 .help(L("Excluir este perfil"))
+            }
+            .buttonStyle(.glass)
+
+            HStack(spacing: 10) {
+                Button {
+                    eq.chooseFileToImport()
+                } label: {
+                    Label(L("Importar do AutoEq…"), systemImage: "square.and.arrow.down")
+                }
+                .help(L("Importa um arquivo ParametricEQ.txt do autoeq.app. Também dá para arrastar o arquivo para esta aba."))
+                Link(destination: URL(string: "https://autoeq.app")!) {
+                    Label(L("Abrir autoeq.app"), systemImage: "safari")
+                }
+                .help(L("Procure o seu fone, escolha “Parametric EQ” e baixe o arquivo."))
+                Spacer()
             }
             .buttonStyle(.glass)
 

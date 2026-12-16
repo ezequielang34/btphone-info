@@ -1,5 +1,7 @@
+import AppKit
 import Foundation
 import Observation
+import UniformTypeIdentifiers
 
 /// Estado do equalizador: perfil escolhido, ajustes em edição e perfis do usuário.
 /// Tudo é salvo em UserDefaults; nada identifica o aparelho.
@@ -26,6 +28,9 @@ final class EqualizerStore {
     var namingProfile = false
     var profileName = ""
     var confirmingDelete = false
+    var showingImportResult = false
+    var importTitle = ""
+    var importMessage = ""
 
     let engine = SystemAudioEQ()
 
@@ -112,6 +117,59 @@ final class EqualizerStore {
         customProfiles.removeAll { $0.id == currentProfileID }
         persistCustom()
         select(EQ.presets[0])
+    }
+
+    // MARK: Importar do AutoEq
+
+    func chooseFileToImport() {
+        let panel = NSOpenPanel()
+        panel.title = L("Importar perfil do AutoEq")
+        panel.message = L("Escolha o arquivo ParametricEQ.txt baixado do autoeq.app.")
+        panel.allowedContentTypes = [.plainText, .text]
+        panel.allowsMultipleSelection = true
+        guard panel.runModal() == .OK else { return }
+        importFiles(panel.urls)
+    }
+
+    func importFiles(_ urls: [URL]) {
+        var imported: [String] = []
+        var problems: [String] = []
+        for url in urls {
+            let name = EQImport.profileName(from: url)
+            guard let data = try? Data(contentsOf: url), data.count < 200_000,
+                  let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else {
+                problems.append("\(name): " + L("não foi possível ler o arquivo."))
+                continue
+            }
+            do {
+                let result = try EQImport.parse(text)
+                addProfile(name: name, preamp: result.preamp, bands: result.bands)
+                var line = L("“%@”: %@ filtros", name, "\(result.used)")
+                if result.skipped > 0 { line += " " + L("(%@ ignorados)", "\(result.skipped)") }
+                imported.append(line)
+            } catch {
+                problems.append("\(name): " + error.message)
+            }
+        }
+        importTitle = imported.isEmpty ? L("Não foi possível importar") : L("Perfil importado")
+        importMessage = (imported + problems).joined(separator: "\n")
+        showingImportResult = true
+    }
+
+    /// Cria (ou substitui, se o nome já existir) um perfil do usuário e o seleciona.
+    private func addProfile(name: String, preamp: Double, bands: [EQBand]) {
+        if let i = customProfiles.firstIndex(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
+            customProfiles[i].preamp = preamp
+            customProfiles[i].bands = bands
+            persistCustom()
+            select(customProfiles[i])
+        } else {
+            let p = EQProfile(id: UUID().uuidString, name: name, preamp: preamp, bands: bands)
+            customProfiles.append(p)
+            persistCustom()
+            select(p)
+        }
+        selectedBand = 0
     }
 
     /// Volta os ajustes para o perfil salvo.

@@ -33,7 +33,7 @@ A native app for macOS 26+ (SwiftUI + Liquid Glass) that shows the information m
 | Connection alert | Liquid Glass pop-up at the top of the screen, with battery levels, when headphones connect or disconnect | IOBluetooth connection notifications |
 | Noise control | Noise Cancellation / Transparency / Adaptive (and Off, if enabled in the AirPods settings) | Control Center Sound menu, through Accessibility; current mode read from the `bluetoothd` log |
 | Technical | Firmware, vendor and product IDs, serial numbers, profiles, the Mac's Bluetooth chip and firmware | `system_profiler` |
-| Equalizer | 15-band parametric EQ (peak, low shelf, high shelf; frequency, gain and Q per band) for all Mac audio, with a draggable response curve, 11 presets, preamp and saved profiles | Core Audio process tap (macOS 14.2+) |
+| Equalizer | 15-band parametric EQ (peak, low shelf, high shelf; frequency, gain and Q per band) for all Mac audio, with a draggable response curve, 11 presets, preamp, saved profiles and import of [AutoEq](https://autoeq.app) ParametricEQ files | Core Audio process tap (macOS 14.2+) |
 
 There is also a menu bar icon with battery, noise mode and volume. Closing the window keeps the app running there, out of the Dock; use **Quit** in that panel to exit.
 
@@ -58,7 +58,7 @@ defaults delete app.foneglass.FoneGlass
 
 ## Privacy
 
-- Nothing leaves your Mac: the app makes no network connections. The only links it opens are the PayPal and GitHub buttons in the About tab, in your browser.
+- Nothing leaves your Mac: the app makes no network connections. The only links it opens, in your browser, are the PayPal and GitHub buttons in the About tab and the autoeq.app button in the Equalizer tab.
 - The equalizer only passes the Mac's audio through its filters in memory and sends it straight back to the current output; nothing is recorded or saved.
 - Bluetooth addresses and serial numbers are only shown on screen and never saved to disk.
 - The app saves only its settings and the last noise mode seen for each headphone **model** (for example, AirPods Pro), not for each device.
