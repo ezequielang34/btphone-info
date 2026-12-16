@@ -42,3 +42,13 @@ open "build/BTPhone Info.app" --args --test-popup   # mostra o aviso de conexão
 - A API direta de modo de ruído (`CBController`) exige um entitlement exclusivo da Apple, por isso a troca passa pelo menu de Som, que precisa estar visível na barra de menus e pisca por um instante.
 - Codec e bitrate vêm do diagnóstico do `bluetoothd` e só aparecem enquanto há áudio tocando.
 - As propriedades privadas do IOBluetooth podem mudar em versões futuras do macOS; o app verifica cada uma antes de usar.
+
+## Apoie o projeto ☕
+
+O BTPhone Info é gratuito. Se ele te ajuda, [me pague um café pelo PayPal](https://www.paypal.com/donate/?business=ezequiel199912%40live.com) (ezequiel199912@live.com). Também dá para doar pela aba **Sobre** nos Ajustes do app.
+
+Encontrou um problema ou tem uma ideia? [Abra uma issue](https://github.com/ezequielang34/btphone-info/issues/new).
+
+## Licença
+
+[MIT](LICENSE) © Ezequiel

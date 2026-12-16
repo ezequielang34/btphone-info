@@ -12,7 +12,7 @@ struct AboutView: View {
     /// `githubUser` é o seu usuário (ex.: "ezequiel"); `githubRepo` é o repositório
     /// do app (ex.: "btphone-info"). Sem repositório, o card mostra só o perfil.
     static let githubUser = "ezequielang34"
-    static let githubRepo = ""
+    static let githubRepo = "btphone-info"
 
     /// Página de doação do PayPal para o e-mail acima (o valor fica a critério de quem doa).
     static var donateURL: URL {
