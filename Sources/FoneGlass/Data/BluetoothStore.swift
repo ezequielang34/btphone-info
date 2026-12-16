@@ -26,6 +26,9 @@ final class BluetoothStore {
     var otherDevices: [HeadphoneDevice] { devices.filter { !$0.kind.isAudio } }
     var connectedAudio: [HeadphoneDevice] { audioDevices.filter(\.isConnected) }
 
+    /// Fone conectado por onde o som do Mac está saindo agora.
+    var currentOutputHeadphone: HeadphoneDevice? { connectedAudio.first { $0.audio?.isDefaultOutput == true } }
+
     var bluetoothOn: Bool { controller?.poweredOn ?? (IOBluetoothHostController.default()?.powerState == kBluetoothHCIPowerStateON) }
 
     @ObservationIgnored private var handles: [String: IOBluetoothDevice] = [:]

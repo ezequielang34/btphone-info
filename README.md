@@ -46,7 +46,7 @@ A native app for macOS 26+ (SwiftUI + Liquid Glass) that shows the information m
 | Wired headphones | Headphones on the 3.5 mm jack or USB appear alongside the Bluetooth ones, with sample rate, format, latency, microphone, volume, balance and the connect/disconnect pop-up, plus a sample-rate and bit-depth picker; Bluetooth-only details (battery, codec, signal) are hidden | CoreAudio (transport and terminal type) |
 | Updates | Checks the project's GitHub releases when the app opens and every 6 hours; when there's a new version it offers to download it now or later, and installs it by itself after checking the file's SHA-256 and signature | GitHub Releases API |
 
-There is also a menu bar icon with battery, noise mode and volume. Closing the window keeps the app running there, out of the Dock; use **Quit** in that panel to exit.
+There is also a menu bar icon whose panel shows the headphones that are the current sound output, with battery, noise mode and volume. Closing the window keeps the app running there, out of the Dock; use **Quit** in that panel to exit.
 
 ## Install
 

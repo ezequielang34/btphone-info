@@ -92,7 +92,7 @@ struct FoneGlassApp: App {
                 .environment(store)
                 .environment(\.locale, AppSettings.shared.language.locale)
         } label: {
-            Image(systemName: store.connectedAudio.first?.kind.symbol ?? "headphones")
+            Image(systemName: (store.currentOutputHeadphone ?? store.connectedAudio.first)?.kind.symbol ?? "headphones")
         }
         .menuBarExtraStyle(.window)
 

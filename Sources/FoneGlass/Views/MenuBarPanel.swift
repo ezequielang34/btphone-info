@@ -14,15 +14,23 @@ struct MenuBarPanel: View {
                 if store.isProbing { ProgressView().controlSize(.small) }
             }
 
-            if store.connectedAudio.isEmpty {
+            // Só o dispositivo por onde o som está saindo; os outros ficam na janela principal.
+            if let output = store.currentOutputHeadphone {
+                MenuDeviceSection(device: output)
+            } else if store.connectedAudio.isEmpty {
                 Label(L("Nenhum fone conectado"), systemImage: "headphones")
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, minHeight: 50)
             } else {
-                ForEach(Array(store.connectedAudio.enumerated()), id: \.element.id) { index, device in
-                    if index > 0 { Divider().opacity(0.4) }
-                    MenuDeviceSection(device: device)
+                let system = AudioSystem.currentOutputDevice()
+                VStack(alignment: .leading, spacing: 4) {
+                    Label(system?.name ?? L("Saída de som"), systemImage: system?.symbol ?? "speaker.wave.2.fill")
+                        .font(.callout.weight(.semibold))
+                    Text(L("Nenhum fone é a saída de som agora."))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
+                .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
             }
 
             if Updater.shared.updateAvailable, let latest = Updater.shared.latest {

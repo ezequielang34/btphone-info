@@ -179,6 +179,7 @@ private let translations: [String: (String, String)] = [
     "saída de áudio atual": ("current audio output", "salida de audio actual"),
     "Saída de som atual": ("Current sound output", "Salida de sonido actual"),
     "Saída de som": ("Sound output", "Salida de sonido"),
+    "Nenhum fone é a saída de som agora.": ("None of your headphones is the sound output right now.", "Ningún auricular es la salida de sonido ahora."),
     "Sem som": ("Muted", "Silenciado"),
     "Aviso de volume": ("Volume alert", "Aviso de volumen"),
     "Mostra um pop-up no alto da tela ao mudar o volume ou ao tirar e devolver o som.": ("Shows a pop-up at the top of the screen when the volume changes or the sound is muted or unmuted.", "Muestra un aviso en la parte superior de la pantalla al cambiar el volumen o al silenciar y reactivar el sonido."),
