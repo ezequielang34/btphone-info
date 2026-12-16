@@ -1,0 +1,296 @@
+import Foundation
+
+/// Idiomas do app. O texto em português é a chave das traduções.
+enum AppLanguage: String, CaseIterable, Identifiable, Sendable {
+    case ptBR = "pt-BR", enUS = "en-US", esES = "es-ES"
+
+    var id: String { rawValue }
+
+    /// Nome do idioma escrito nele mesmo.
+    var nativeName: String {
+        switch self {
+        case .ptBR: "Português (Brasil)"
+        case .enUS: "English (US)"
+        case .esES: "Español (España)"
+        }
+    }
+
+    var flag: String {
+        switch self {
+        case .ptBR: "🇧🇷"
+        case .enUS: "🇺🇸"
+        case .esES: "🇪🇸"
+        }
+    }
+
+    var locale: Locale { Locale(identifier: rawValue) }
+
+    /// Primeiro idioma do macOS que o app conhece; senão, português.
+    static var preferred: AppLanguage {
+        for code in Locale.preferredLanguages {
+            if code.hasPrefix("en") { return .enUS }
+            if code.hasPrefix("es") { return .esES }
+            if code.hasPrefix("pt") { return .ptBR }
+        }
+        return .ptBR
+    }
+}
+
+/// Idioma atual, legível de qualquer thread (os erros da Central de Controle
+/// são montados fora da thread principal).
+enum Localizer {
+    nonisolated(unsafe) static var current: AppLanguage =
+        AppLanguage(rawValue: UserDefaults.standard.string(forKey: "language") ?? "") ?? .preferred
+}
+
+/// Traduz um texto escrito em português. Com argumentos, o texto é um formato (`%@`).
+func L(_ pt: String, _ args: CVarArg...) -> String {
+    // Na thread principal, lê o ajuste observável para a tela se redesenhar
+    // quando o idioma mudar.
+    if Thread.isMainThread {
+        MainActor.assumeIsolated { _ = AppSettings.shared.language }
+    }
+    let text: String
+    switch Localizer.current {
+    case .ptBR: text = pt
+    case .enUS: text = translations[pt]?.0 ?? pt
+    case .esES: text = translations[pt]?.1 ?? pt
+    }
+    return args.isEmpty ? text : String(format: text, arguments: args)
+}
+
+// MARK: - Tabela: português → (inglês, espanhol)
+
+private let translations: [String: (String, String)] = [
+    // Aparência e ajustes
+    "Automático": ("Automatic", "Automático"),
+    "Claro": ("Light", "Claro"),
+    "Escuro": ("Dark", "Oscuro"),
+    "Não foi possível mudar: %@": ("Couldn't change it: %@", "No se pudo cambiar: %@"),
+    "Aparência": ("Appearance", "Apariencia"),
+    "Automático segue o modo claro ou escuro do macOS.":
+        ("Automatic follows the macOS light or dark mode.", "Automático sigue el modo claro u oscuro de macOS."),
+    "Painel, pop-up e janela": ("Panel, pop-up and window", "Panel, aviso y ventana"),
+    "Prévia do vidro": ("Glass preview", "Vista previa del cristal"),
+    "Vale para os cards da janela, o painel da barra de menus e o aviso de conexão.":
+        ("Applies to the window cards, the menu bar panel and the connection alert.",
+         "Se aplica a las tarjetas de la ventana, al panel de la barra de menús y al aviso de conexión."),
+    "Padrão": ("Default", "Predeterminado"),
+    "Geral": ("General", "General"),
+    "Iniciar junto com o sistema": ("Open at login", "Abrir al iniciar sesión"),
+    "Abre o BTPhone Info na barra de menus ao entrar no Mac.":
+        ("Opens BTPhone Info in the menu bar when you log in to your Mac.",
+         "Abre BTPhone Info en la barra de menús al iniciar sesión en el Mac."),
+    "Aguardando aprovação em Itens de Início.":
+        ("Waiting for approval in Login Items.", "Esperando aprobación en Ítems de inicio."),
+    "Abrir Ajustes": ("Open Settings", "Abrir Ajustes"),
+    "Aviso ao conectar e desconectar": ("Connect and disconnect alert", "Aviso al conectar y desconectar"),
+    "Mostra o pop-up no alto da tela quando um fone conecta ou desconecta.":
+        ("Shows the pop-up at the top of the screen when headphones connect or disconnect.",
+         "Muestra el aviso en la parte superior de la pantalla cuando unos auriculares se conectan o desconectan."),
+    "Idioma": ("Language", "Idioma"),
+    "Menus do sistema, como Sair e Ajustes…, mudam de idioma ao reabrir o app.":
+        ("System menus, like Quit and Settings…, switch language after you reopen the app.",
+         "Los menús del sistema, como Salir y Ajustes…, cambian de idioma al volver a abrir la app."),
+
+    // Mensagens
+    "Não foi possível conectar (erro %@).": ("Couldn't connect (error %@).", "No se pudo conectar (error %@)."),
+    "Permita o BTPhone Info em Acessibilidade para trocar o modo.":
+        ("Allow BTPhone Info in Accessibility to change the mode.",
+         "Permite BTPhone Info en Accesibilidad para cambiar el modo."),
+    "Permita o BTPhone Info em Ajustes › Privacidade e Segurança › Acessibilidade.":
+        ("Allow BTPhone Info in System Settings › Privacy & Security › Accessibility.",
+         "Permite BTPhone Info en Ajustes del Sistema › Privacidad y seguridad › Accesibilidad."),
+    "A Central de Controle não está respondendo.":
+        ("Control Center isn't responding.", "El Centro de control no responde."),
+    "Mostre o ícone de Som na barra de menus (Ajustes › Central de Controle › Som).":
+        ("Show the Sound icon in the menu bar (System Settings › Control Center › Sound).",
+         "Muestra el icono de Sonido en la barra de menús (Ajustes del Sistema › Centro de control › Sonido)."),
+    "A opção “%@” não apareceu no menu de Som. Os AirPods precisam ser a saída de áudio atual.":
+        ("The “%@” option didn't show up in the Sound menu. The AirPods must be the current audio output.",
+         "La opción «%@» no apareció en el menú Sonido. Los AirPods deben ser la salida de audio actual."),
+
+    // Tipos de dispositivo e modos
+    "Fone de ouvido": ("Headphones", "Auriculares"),
+    "Headset": ("Headset", "Auriculares con micrófono"),
+    "Alto-falante": ("Speaker", "Altavoz"),
+    "Telefone": ("Phone", "Teléfono"),
+    "Computador": ("Computer", "Ordenador"),
+    "Teclado": ("Keyboard", "Teclado"),
+    "Mouse": ("Mouse", "Ratón"),
+    "Controle": ("Controller", "Mando"),
+    "Dispositivo": ("Device", "Dispositivo"),
+    "Desligado": ("Off", "Desactivado"),
+    "Cancelamento": ("Noise Cancellation", "Cancelación de ruido"),
+    "Transparência": ("Transparency", "Transparencia"),
+    "Adaptativo": ("Adaptive", "Adaptativo"),
+    "HFP (chamada)": ("HFP (call)", "HFP (llamada)"),
+    "A2DP (alta qualidade)": ("A2DP (high quality)", "A2DP (alta calidad)"),
+    "SCO (voz)": ("SCO (voice)", "SCO (voz)"),
+    "ACL (dados/A2DP)": ("ACL (data/A2DP)", "ACL (datos/A2DP)"),
+    "eSCO (voz estendida)": ("eSCO (extended voice)", "eSCO (voz extendida)"),
+    "Ativada (AES-CCM)": ("On (AES-CCM)", "Activado (AES-CCM)"),
+    "Ativada": ("On", "Activado"),
+
+    // Qualidade do sinal
+    "Excelente": ("Excellent", "Excelente"),
+    "Bom": ("Good", "Buena"),
+    "Razoável": ("Fair", "Aceptable"),
+    "Fraco": ("Weak", "Débil"),
+    "Sem leitura": ("No reading", "Sin lectura"),
+
+    // Pop-up e bateria
+    "Conectado": ("Connected", "Conectado"),
+    "Desconectado": ("Disconnected", "Desconectado"),
+    "Esquerdo": ("Left", "Izquierdo"),
+    "Direito": ("Right", "Derecho"),
+    "Estojo": ("Case", "Estuche"),
+    "Bateria": ("Battery", "Batería"),
+    "Lendo bateria…": ("Reading battery…", "Leyendo batería…"),
+
+    // Janela principal
+    "Bluetooth desligado": ("Bluetooth is off", "Bluetooth desactivado"),
+    "Ligue o Bluetooth para ver seus fones.": ("Turn on Bluetooth to see your headphones.",
+                                               "Activa el Bluetooth para ver tus auriculares."),
+    "Nenhum fone pareado": ("No paired headphones", "No hay auriculares enlazados"),
+    "Pareie um fone em Ajustes do Sistema › Bluetooth.":
+        ("Pair headphones in System Settings › Bluetooth.", "Enlaza unos auriculares en Ajustes del Sistema › Bluetooth."),
+    "Mostrar todos os dispositivos": ("Show all devices", "Mostrar todos los dispositivos"),
+    "Mostrar teclados, mouses e outros dispositivos Bluetooth":
+        ("Show keyboards, mice and other Bluetooth devices", "Mostrar teclados, ratones y otros dispositivos Bluetooth"),
+    "Atualizar": ("Refresh", "Actualizar"),
+    "Atualizar agora": ("Refresh now", "Actualizar ahora"),
+    "Ajustes de Bluetooth": ("Bluetooth Settings", "Ajustes de Bluetooth"),
+    "Abrir Ajustes do Sistema › Bluetooth": ("Open System Settings › Bluetooth", "Abrir Ajustes del Sistema › Bluetooth"),
+    "Ajustes do BTPhone Info": ("BTPhone Info Settings", "Ajustes de BTPhone Info"),
+    "Ajustes do BTPhone Info (⌘,)": ("BTPhone Info Settings (⌘,)", "Ajustes de BTPhone Info (⌘,)"),
+    "Fones e áudio": ("Headphones & audio", "Auriculares y audio"),
+    "Outros dispositivos": ("Other devices", "Otros dispositivos"),
+    "Este Mac": ("This Mac", "Este Mac"),
+    "Controlador Bluetooth": ("Bluetooth controller", "Controlador Bluetooth"),
+    "Conectado · %@": ("Connected · %@", "Conectado · %@"),
+
+    // Detalhes do fone
+    "Tocando": ("Playing", "Reproduciendo"),
+    "Usar como saída": ("Use as output", "Usar como salida"),
+    "Desconectar": ("Disconnect", "Desconectar"),
+    "Conectando…": ("Connecting…", "Conectando…"),
+    "Conectar": ("Connect", "Conectar"),
+    "saída de áudio atual": ("current audio output", "salida de audio actual"),
+    "Este fone não informa a bateria ao macOS. Muitos modelos de terceiros só enviam esse dado pelo app do fabricante ou quando o perfil de chamada (HFP) está ativo.":
+        ("These headphones don't report their battery to macOS. Many third-party models only send it through the maker's app or while the call profile (HFP) is active.",
+         "Estos auriculares no informan la batería a macOS. Muchos modelos de terceros solo envían ese dato desde la app del fabricante o cuando el perfil de llamada (HFP) está activo."),
+    "Fone": ("Headphone", "Auricular"),
+    "Último valor conhecido": ("Last known value", "Último valor conocido"),
+    "Principal": ("Primary", "Principal"),
+    "Secundário": ("Secondary", "Secundario"),
+    "%@: no ouvido": ("%@: in ear", "%@: en el oído"),
+    "%@: fora": ("%@: out", "%@: fuera"),
+    "Controle de ruído": ("Noise control", "Control de ruido"),
+    "Modo atual: %@": ("Current mode: %@", "Modo actual: %@"),
+    "Modo atual desconhecido": ("Current mode unknown", "Modo actual desconocido"),
+    "Não disponível para este fone": ("Not available for these headphones", "No disponible para estos auriculares"),
+    "O macOS só controla cancelamento de ruído em AirPods e Beats. Sony, Bose, JBL e outros usam protocolos proprietários que só os apps deles conhecem — use os botões do próprio fone.":
+        ("macOS only controls noise cancellation on AirPods and Beats. Sony, Bose, JBL and others use proprietary protocols only their own apps know — use the buttons on the headphones.",
+         "macOS solo controla la cancelación de ruido en AirPods y Beats. Sony, Bose, JBL y otros usan protocolos propietarios que solo conocen sus apps: usa los botones de los auriculares."),
+    "Áudio": ("Audio", "Audio"),
+    "Aguardando áudio…": ("Waiting for audio…", "Esperando audio…"),
+    "Bitrate real": ("Actual bitrate", "Bitrate real"),
+    "Amostragem": ("Sample rate", "Muestreo"),
+    "Formato": ("Format", "Formato"),
+    "Perfil": ("Profile", "Perfil"),
+    "Latência de saída": ("Output latency", "Latencia de salida"),
+    "Buffer de jitter": ("Jitter buffer", "Búfer de jitter"),
+    "O microfone do fone está em uso, então o Bluetooth caiu para o perfil de chamada (qualidade baixa, mono).":
+        ("The headphone microphone is in use, so Bluetooth dropped to the call profile (low quality, mono).",
+         "El micrófono de los auriculares está en uso, así que el Bluetooth bajó al perfil de llamada (baja calidad, mono)."),
+    "Usar o microfone do Mac": ("Use the Mac's microphone", "Usar el micrófono del Mac"),
+    "Bitrate, codec e jitter vêm do diagnóstico do bluetoothd e aparecem enquanto há áudio tocando.":
+        ("Bitrate, codec and jitter come from bluetoothd diagnostics and show up while audio is playing.",
+         "El bitrate, el códec y el jitter vienen del diagnóstico de bluetoothd y aparecen mientras suena audio."),
+    "mono": ("mono", "mono"),
+    "estéreo": ("stereo", "estéreo"),
+    "Conexão": ("Connection", "Conexión"),
+    "Sinal (RSSI)": ("Signal (RSSI)", "Señal (RSSI)"),
+    "Relação sinal/ruído": ("Signal-to-noise", "Relación señal/ruido"),
+    "Piso de ruído": ("Noise floor", "Ruido de fondo"),
+    "Retransmissões": ("Retransmissions", "Retransmisiones"),
+    "Banda": ("Band", "Banda"),
+    "Link": ("Link", "Enlace"),
+    "Criptografia": ("Encryption", "Cifrado"),
+    "Energia": ("Power", "Energía"),
+    "Ativo": ("Active", "Activo"),
+    "Sniff (economia)": ("Sniff (power saving)", "Sniff (ahorro)"),
+    "2,4 GHz": ("2.4 GHz", "2,4 GHz"),
+    "Volume e saída": ("Volume & output", "Volumen y salida"),
+    "Volume": ("Volume", "Volumen"),
+    "Reativar som": ("Unmute", "Activar sonido"),
+    "Silenciar": ("Mute", "Silenciar"),
+    "Balanço": ("Balance", "Balance"),
+    "Saída de áudio do Mac": ("Mac audio output", "Salida de audio del Mac"),
+    "Não é a saída atual": ("Not the current output", "No es la salida actual"),
+    "Usar agora": ("Use now", "Usar ahora"),
+    "O macOS ainda não criou uma saída de áudio para este fone.":
+        ("macOS hasn't created an audio output for these headphones yet.",
+         "macOS aún no ha creado una salida de audio para estos auriculares."),
+    "Centro": ("Center", "Centro"),
+    "E %@%%": ("L %@%%", "I %@%%"),
+    "D %@%%": ("R %@%%", "D %@%%"),
+    "Sinal ao vivo": ("Live signal", "Señal en vivo"),
+    "Coletando amostras…": ("Collecting samples…", "Recopilando muestras…"),
+    "Informações técnicas": ("Technical details", "Información técnica"),
+    "Endereço": ("Address", "Dirección"),
+    "Fabricante": ("Manufacturer", "Fabricante"),
+    "ID do produto": ("Product ID", "ID de producto"),
+    "Firmware do estojo": ("Case firmware", "Firmware del estuche"),
+    "Tipo": ("Type", "Tipo"),
+    "Classe (CoD)": ("Class (CoD)", "Clase (CoD)"),
+    "Perfis": ("Profiles", "Perfiles"),
+    "Nº de série": ("Serial number", "Nº de serie"),
+    "Série esquerdo": ("Left serial", "Serie izquierdo"),
+    "Série direito": ("Right serial", "Serie derecho"),
+    "Último acesso": ("Last seen", "Último acceso"),
+    "Bluetooth do Mac": ("Mac Bluetooth", "Bluetooth del Mac"),
+    "Versão": ("Version", "Versión"),
+    "Barramento": ("Bus", "Bus"),
+    "Diagnóstico atualizado %@": ("Diagnostics updated %@", "Diagnóstico actualizado %@"),
+    "Permissão necessária": ("Permission required", "Permiso necesario"),
+    "A troca de modo é feita pelo menu de Som da Central de Controle. Permita o BTPhone Info em Ajustes › Privacidade e Segurança › Acessibilidade.":
+        ("The mode is changed through the Control Center Sound menu. Allow BTPhone Info in System Settings › Privacy & Security › Accessibility.",
+         "El modo se cambia desde el menú Sonido del Centro de control. Permite BTPhone Info en Ajustes del Sistema › Privacidad y seguridad › Accesibilidad."),
+    "Permitir controle": ("Allow control", "Permitir control"),
+
+    // Abas e Sobre
+    "Ajustes": ("Settings", "Ajustes"),
+    "Sobre": ("About", "Acerca de"),
+    "Versão %@ (%@)": ("Version %@ (%@)", "Versión %@ (%@)"),
+    "Feito por %@": ("Made by %@", "Hecho por %@"),
+    "Mostra o que o macOS esconde sobre seus fones Bluetooth: codec, bitrate real, bateria de cada peça, sinal e modo de ruído, com o visual Liquid Glass.":
+        ("Shows what macOS hides about your Bluetooth headphones: codec, actual bitrate, battery for each part, signal and noise mode, with the Liquid Glass look.",
+         "Muestra lo que macOS oculta de tus auriculares Bluetooth: códec, bitrate real, batería de cada pieza, señal y modo de ruido, con el aspecto Liquid Glass."),
+    "Apoie o projeto": ("Support the project", "Apoya el proyecto"),
+    "Me pague um café": ("Buy me a coffee", "Invítame a un café"),
+    "Um café para o BTPhone Info": ("A coffee for BTPhone Info", "Un café para BTPhone Info"),
+    "O BTPhone Info é gratuito. Se ele te ajuda, um café pelo PayPal mantém o projeto vivo e ganhando novidades.":
+        ("BTPhone Info is free. If it helps you, a coffee through PayPal keeps the project alive and getting new features.",
+         "BTPhone Info es gratis. Si te ayuda, un café por PayPal mantiene vivo el proyecto y con novedades."),
+    "Abre a página de doação do PayPal no navegador": ("Opens the PayPal donation page in your browser",
+                                                        "Abre la página de donación de PayPal en el navegador"),
+    "PayPal": ("PayPal", "PayPal"),
+    "Copiar": ("Copy", "Copiar"),
+    "Copiado": ("Copied", "Copiado"),
+    "Obrigado pelo apoio! 💛": ("Thanks for the support! 💛", "¡Gracias por el apoyo! 💛"),
+    "Perfil no GitHub": ("GitHub profile", "Perfil de GitHub"),
+    "O código do BTPhone Info é aberto. Veja, sugira melhorias ou relate problemas.":
+        ("BTPhone Info is open source. Browse the code, suggest improvements or report issues.",
+         "El código de BTPhone Info es abierto. Míralo, sugiere mejoras o informa problemas."),
+    "Repositório": ("Repository", "Repositorio"),
+    "Relatar problema": ("Report issue", "Informar problema"),
+    "Dar estrela": ("Star", "Dar estrella"),
+    "Abrir perfil": ("Open profile", "Abrir perfil"),
+
+    // Painel da barra de menus
+    "Nenhum fone conectado": ("No headphones connected", "No hay auriculares conectados"),
+    "Abrir BTPhone Info": ("Open BTPhone Info", "Abrir BTPhone Info"),
+    "Sair": ("Quit", "Salir"),
+]

@@ -1,0 +1,77 @@
+import SwiftUI
+import AppKit
+import IOBluetooth
+
+@main
+struct FoneGlassApp: App {
+    // Instância única criada no init do App (o toolchain das Command Line Tools
+    // não inclui o plugin de macro do @State).
+    private let store: BluetoothStore
+    private let popup: ConnectionPopupController
+
+    init() {
+        if let i = CommandLine.arguments.firstIndex(of: "--test-mode"), i + 1 < CommandLine.arguments.count,
+           let raw = UInt8(CommandLine.arguments[i + 1]), let mode = ListeningMode(rawValue: raw) {
+            // Diagnóstico: troca o modo pela Central de Controle, registra e sai.
+            DispatchQueue.global().async {
+                var log = "test \(mode.title)\n"
+                let airpods = (IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] ?? []).first { $0.isConnected() && ($0.name ?? "").contains("AirPods") }
+                log += "before raw=\(airpods.flatMap { PrivateBT.u8($0, "listeningMode") }.map(String.init) ?? "nil")\n"
+                let start = Date()
+                do { try ControlCenterBridge.setMode(mode); log += "ok em \(String(format: "%.2f", Date().timeIntervalSince(start)))s\n" }
+                catch { log += "erro: \(error.localizedDescription)\n" }
+                Thread.sleep(forTimeInterval: 1.5)
+                log += "after raw=\(airpods.flatMap { PrivateBT.u8($0, "listeningMode") }.map(String.init) ?? "nil")\n"
+                try? log.write(toFile: NSHomeDirectory() + "/Library/Caches/btphone-test.txt", atomically: true, encoding: .utf8)
+                DispatchQueue.main.async { NSApp.terminate(nil) }
+            }
+        }
+        if CommandLine.arguments.contains("--dump-cc") {
+            // Diagnóstico: grava a árvore do menu de Som e sai.
+            DispatchQueue.global().async {
+                ControlCenterBridge.dumpSoundMenu()
+                DispatchQueue.main.async { NSApp.terminate(nil) }
+            }
+        }
+        AppSettings.shared.applyAppearance()
+        store = BluetoothStore()
+        popup = ConnectionPopupController(store: store)
+        MenuWindowStyler.install()
+        if CommandLine.arguments.contains("--test-popup") {
+            // Diagnóstico: mostra o aviso de conexão e depois o de desconexão.
+            let store = store, popup = popup
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(4))
+                guard let d = store.devices.first(where: { $0.isConnected && $0.kind.isAudio })
+                    ?? store.devices.first(where: { $0.kind.isAudio }) else { return }
+                popup.show(d, connected: true)
+                try? await Task.sleep(for: .seconds(6))
+                popup.show(d, connected: false)
+            }
+        }
+    }
+
+    var body: some Scene {
+        WindowGroup("BTPhone Info", id: "main") {
+            ContentView()
+                .environment(store)
+                .environment(\.locale, AppSettings.shared.language.locale)
+                .frame(minWidth: 900, minHeight: 640)
+        }
+        .windowToolbarStyle(.unified)
+        .defaultSize(width: 1120, height: 780)
+
+        MenuBarExtra {
+            MenuBarPanel()
+                .environment(store)
+                .environment(\.locale, AppSettings.shared.language.locale)
+        } label: {
+            Image(systemName: store.connectedAudio.first?.kind.symbol ?? "headphones")
+        }
+        .menuBarExtraStyle(.window)
+
+        Settings {
+            SettingsView()
+        }
+    }
+}

@@ -1,0 +1,289 @@
+import Foundation
+import SwiftUI
+import CoreAudio
+
+// MARK: - Tipo de dispositivo
+
+enum DeviceKind: String {
+    case airpods, airpodsPro, airpodsMax, beats, headphones, headset, speaker
+    case phone, computer, keyboard, mouse, gamepad, other
+
+    var isAudio: Bool {
+        switch self {
+        case .airpods, .airpodsPro, .airpodsMax, .beats, .headphones, .headset, .speaker: true
+        default: false
+        }
+    }
+
+    var isAirPodsFamily: Bool { self == .airpods || self == .airpodsPro }
+
+    var symbol: String {
+        switch self {
+        case .airpods: "airpods"
+        case .airpodsPro: "airpodspro"
+        case .airpodsMax: "airpodsmax"
+        case .beats: "beats.headphones"
+        case .headphones, .headset: "headphones"
+        case .speaker: "hifispeaker.fill"
+        case .phone: "iphone"
+        case .computer: "laptopcomputer"
+        case .keyboard: "keyboard"
+        case .mouse: "computermouse"
+        case .gamepad: "gamecontroller"
+        case .other: "dot.radiowaves.left.and.right"
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .airpods: "AirPods"
+        case .airpodsPro: "AirPods Pro"
+        case .airpodsMax: "AirPods Max"
+        case .beats: "Beats"
+        case .headphones: L("Fone de ouvido")
+        case .headset: L("Headset")
+        case .speaker: L("Alto-falante")
+        case .phone: L("Telefone")
+        case .computer: L("Computador")
+        case .keyboard: L("Teclado")
+        case .mouse: L("Mouse")
+        case .gamepad: L("Controle")
+        case .other: L("Dispositivo")
+        }
+    }
+
+    var accent: Color {
+        switch self {
+        case .airpods, .airpodsPro, .airpodsMax: .teal
+        case .beats: .red
+        case .headphones, .headset: .indigo
+        case .speaker: .orange
+        default: .blue
+        }
+    }
+}
+
+// MARK: - Bateria
+
+struct BatteryInfo: Equatable {
+    var single: Int?
+    var left: Int?
+    var right: Int?
+    var caseLevel: Int?
+
+    var isEmpty: Bool { single == nil && left == nil && right == nil && caseLevel == nil }
+
+    /// Menor nível entre os componentes, usado na lista lateral.
+    var summary: Int? {
+        if let single { return single }
+        let buds = [left, right].compactMap { $0 }
+        return buds.min() ?? caseLevel
+    }
+
+    func merged(with fallback: BatteryInfo?) -> BatteryInfo {
+        guard let fallback else { return self }
+        return BatteryInfo(single: single ?? fallback.single,
+                           left: left ?? fallback.left,
+                           right: right ?? fallback.right,
+                           caseLevel: caseLevel ?? fallback.caseLevel)
+    }
+}
+
+// MARK: - Modo de escuta (cancelamento de ruído)
+
+enum ListeningMode: UInt8, CaseIterable, Identifiable {
+    case off = 1
+    case noiseCancellation = 2
+    case transparency = 3
+    case adaptive = 4
+
+    var id: UInt8 { rawValue }
+
+    var title: String {
+        switch self {
+        case .off: L("Desligado")
+        case .noiseCancellation: L("Cancelamento")
+        case .transparency: L("Transparência")
+        case .adaptive: L("Adaptativo")
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .off: "circle.slash"
+        case .noiseCancellation: "waveform.slash"
+        case .transparency: "ear.and.waveform"
+        case .adaptive: "sparkles"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .off: .gray
+        case .noiseCancellation: .indigo
+        case .transparency: .teal
+        case .adaptive: .purple
+        }
+    }
+}
+
+// MARK: - Qualidade do link de áudio (log "AuLQ" do bluetoothd)
+
+struct LinkQuality: Equatable {
+    var deviceName: String
+    var bitrateKbps: Int?
+    var codec: String?
+    var band: String?
+    var jitterBufferMs: Int?
+    var noiseFloor: Int?
+    var retransmissionPercent: Int?
+    var rssi: Int?
+    var snr: Int?
+    var timestamp: Date
+}
+
+// MARK: - Dados do system_profiler
+
+struct ProfilerDevice: Equatable {
+    var name: String
+    var address: String
+    var firmware: String?
+    var vendorID: String?
+    var productID: String?
+    var services: String?
+    var minorType: String?
+    var serial: String?
+    var serialLeft: String?
+    var serialRight: String?
+    var caseVersion: String?
+    var battery: BatteryInfo
+    var rssi: Int?
+}
+
+struct ControllerInfo: Equatable {
+    var chipset: String?
+    var firmware: String?
+    var address: String?
+    var transport: String?
+    var services: String?
+    var vendor: String?
+    var productID: String?
+    var lmpVersion: Int?
+    var poweredOn: Bool
+
+    var bluetoothVersion: String? {
+        guard let lmpVersion else { return nil }
+        let map: [Int: String] = [6: "4.0", 7: "4.1", 8: "4.2", 9: "5.0", 10: "5.1",
+                                  11: "5.2", 12: "5.3", 13: "5.4", 14: "6.0", 15: "6.1", 16: "6.2"]
+        if let v = map[lmpVersion] { return "Bluetooth \(v)" }
+        return "LMP \(lmpVersion)"
+    }
+}
+
+// MARK: - Rota de áudio (CoreAudio)
+
+struct AudioRouteInfo: Equatable {
+    var outputID: AudioDeviceID?
+    var inputID: AudioDeviceID?
+    var sampleRate: Double?
+    var inputSampleRate: Double?
+    var bitDepth: UInt32?
+    var channels: UInt32?
+    var isFloat: Bool = false
+    var latencyMs: Double?
+    var volume: Float?
+    var balance: Float?
+    var muted: Bool?
+    var isDefaultOutput = false
+    var isDefaultInput = false
+    var isPlaying = false
+    var micInUse = false
+
+    /// Taxas de 8/16/24/32 kHz indicam o perfil de chamada (HFP), que derruba a qualidade.
+    var isCallProfile: Bool {
+        guard let sampleRate else { return false }
+        return sampleRate <= 32_000
+    }
+
+    var profileName: String {
+        if sampleRate == nil { return "—" }
+        return isCallProfile ? L("HFP (chamada)") : L("A2DP (alta qualidade)")
+    }
+}
+
+// MARK: - Amostra do histórico de sinal
+
+struct SignalSample: Identifiable, Equatable {
+    let id = UUID()
+    let date: Date
+    let rssi: Int?
+    let bitrate: Int?
+}
+
+// MARK: - Dispositivo completo
+
+struct HeadphoneDevice: Identifiable, Equatable {
+    let id: String              // endereço normalizado (hex maiúsculo, sem separadores)
+    var name: String
+    var address: String
+    var isConnected: Bool
+    var isPaired: Bool
+    var kind: DeviceKind
+    var classMajor: UInt32
+    var classMinor: UInt32
+    var classOfDevice: UInt32
+    var rssi: Int?
+    var battery: BatteryInfo
+    var batteryIsLive: Bool
+    var listeningMode: ListeningMode?
+    var availableModes: [ListeningMode]
+    var primaryInEar: Bool?
+    var secondaryInEar: Bool?
+    var linkType: String?
+    var encryption: String?
+    var powerMode: String?
+    var sniffIntervalMs: Double?
+    var connectionHandle: UInt16?
+    var codecID: UInt8?
+    var lastAccess: Date?
+    var profiler: ProfilerDevice?
+    var audio: AudioRouteInfo?
+    var link: LinkQuality?
+
+    var supportsListeningModes: Bool { availableModes.count > 1 }
+
+    var displayCodec: String? {
+        if let c = link?.codec { return c }
+        if audio?.isCallProfile == true { return "mSBC / CVSD (HFP)" }
+        return nil
+    }
+
+    var vendorName: String? {
+        guard let v = profiler?.vendorID else { return nil }
+        let known: [String: String] = ["0x004C": "Apple", "0x009E": "Bose", "0x054C": "Sony",
+                                       "0x0075": "Samsung", "0x046D": "Logitech", "0x000A": "Qualcomm"]
+        let key = String(v.prefix(6)).uppercased().replacingOccurrences(of: "0X", with: "0x")
+        if v.contains("(") { return v }
+        return known[key].map { "\(v) (\($0))" } ?? v
+    }
+}
+
+// MARK: - Utilidades
+
+enum BTAddress {
+    static func normalize(_ s: String) -> String {
+        s.uppercased().filter { $0.isHexDigit }
+    }
+
+    static func pretty(_ s: String) -> String {
+        let hex = Array(normalize(s))
+        guard hex.count == 12 else { return s.uppercased() }
+        return stride(from: 0, to: 12, by: 2).map { String(hex[$0..<$0 + 2]) }.joined(separator: ":")
+    }
+}
+
+extension String {
+    var normalizedName: String {
+        precomposedStringWithCanonicalMapping.trimmingCharacters(in: .whitespaces).lowercased()
+    }
+}

@@ -1,0 +1,428 @@
+import Foundation
+import IOBluetooth
+import Observation
+import CoreAudio
+
+@MainActor
+@Observable
+final class BluetoothStore {
+    var devices: [HeadphoneDevice] = []
+    var controller: ControllerInfo?
+    var selectedID: String?
+    var showOtherDevices = false
+    var history: [String: [SignalSample]] = [:]
+    var isProbing = false
+    var lastProbe: Date?
+    var message: String?
+    var pendingConnection: Set<String> = []
+    var accessibilityTrusted = ControlCenterBridge.isTrusted
+    var switchingMode = false
+
+    var selected: HeadphoneDevice? {
+        devices.first { $0.id == selectedID }
+    }
+
+    var audioDevices: [HeadphoneDevice] { devices.filter { $0.kind.isAudio } }
+    var otherDevices: [HeadphoneDevice] { devices.filter { !$0.kind.isAudio } }
+    var connectedAudio: [HeadphoneDevice] { audioDevices.filter(\.isConnected) }
+
+    var bluetoothOn: Bool { controller?.poweredOn ?? (IOBluetoothHostController.default()?.powerState == kBluetoothHCIPowerStateON) }
+
+    @ObservationIgnored private var handles: [String: IOBluetoothDevice] = [:]
+    @ObservationIgnored private var profilerDevices: [String: ProfilerDevice] = [:]
+    @ObservationIgnored private var links: [String: LinkQuality] = [:]   // chave: nome normalizado
+    @ObservationIgnored private var fastTimer: Timer?
+    @ObservationIgnored private var slowTimer: Timer?
+    @ObservationIgnored private let connector = ConnectionHelper()
+    @ObservationIgnored private var modeOverride: [String: (ListeningMode, Date)] = [:]
+    /// Último modo de escuta e máscara de modos vistos no log, por endereço.
+    /// Persistidos para o app saber o modo atual mesmo logo ao abrir.
+    @ObservationIgnored private var knownModes: [String: UInt8] =
+        (UserDefaults.standard.dictionary(forKey: "listeningModes") as? [String: Int] ?? [:]).mapValues { UInt8(clamping: $0) }
+    @ObservationIgnored private var knownConfigs: [String: UInt32] =
+        (UserDefaults.standard.dictionary(forKey: "listeningConfigs") as? [String: Int] ?? [:]).mapValues { UInt32(clamping: $0) }
+    @ObservationIgnored private var didLongProbe = false
+    /// Fones de áudio conectados na última atualização (nil antes da primeira),
+    /// usado para detectar conexões e desconexões.
+    @ObservationIgnored private var lastConnectedAudio: Set<String>?
+    /// Chamado quando um fone de áudio conecta (true) ou desconecta (false).
+    @ObservationIgnored var onConnectionChange: ((HeadphoneDevice, Bool) -> Void)?
+
+    init() {
+        connector.onComplete = { [weak self] id, status in
+            Task { @MainActor in
+                guard let self else { return }
+                self.pendingConnection.remove(id)
+                if status != kIOReturnSuccess { self.flash(L("Não foi possível conectar (erro %@).", String(format: "0x%08X", status))) }
+                self.refreshFast()
+                self.probe()
+            }
+        }
+        connector.onLinkChange = { [weak self] in
+            // Conexão/desconexão avisada pelo IOBluetooth: atualiza na hora
+            // (e de novo logo depois, quando bateria e áudio já estão prontos).
+            Task { @MainActor in
+                self?.refreshFast()
+                try? await Task.sleep(for: .seconds(1.5))
+                self?.refreshFast()
+                self?.probe()
+            }
+        }
+        connector.startMonitoring()
+        refreshFast()
+        probe()
+        fastTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.refreshFast() }
+        }
+        slowTimer = Timer.scheduledTimer(withTimeInterval: 8, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.probe() }
+        }
+    }
+
+    // MARK: Atualização rápida (IOBluetooth + CoreAudio, a cada 2 s)
+
+    func refreshFast() {
+        let trusted = ControlCenterBridge.isTrusted
+        if trusted != accessibilityTrusted { accessibilityTrusted = trusted }
+        let paired = (IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice]) ?? []
+        var result: [HeadphoneDevice] = []
+        var newHandles: [String: IOBluetoothDevice] = [:]
+
+        for bt in paired {
+            guard let rawAddress = bt.addressString else { continue }
+            let id = BTAddress.normalize(rawAddress)
+            guard !id.isEmpty, newHandles[id] == nil else { continue }
+            newHandles[id] = bt
+
+            let prof = profilerDevices[id]
+            // O nome do system_profiler é o que o usuário vê nos Ajustes (ex.: "AirPods Pro da
+            // Maria") e o mesmo que o bluetoothd usa no log; o IOBluetooth às vezes dá só o modelo.
+            let name = prof?.name ?? bt.name ?? BTAddress.pretty(rawAddress)
+            let connected = bt.isConnected()
+            let kind = Self.detectKind(name: name, major: bt.deviceClassMajor, minor: bt.deviceClassMinor,
+                                       vendorID: prof?.vendorID, productID: prof?.productID, minorType: prof?.minorType)
+
+            var device = HeadphoneDevice(
+                id: id, name: name, address: BTAddress.pretty(rawAddress),
+                isConnected: connected, isPaired: bt.isPaired(), kind: kind,
+                classMajor: bt.deviceClassMajor, classMinor: bt.deviceClassMinor, classOfDevice: bt.classOfDevice,
+                rssi: nil, battery: BatteryInfo(), batteryIsLive: false,
+                listeningMode: nil, availableModes: [],
+                primaryInEar: nil, secondaryInEar: nil,
+                linkType: nil, encryption: nil, powerMode: nil, sniffIntervalMs: nil,
+                connectionHandle: nil, codecID: nil,
+                lastAccess: bt.recentAccessDate(), profiler: prof, audio: nil, link: nil)
+
+            if connected {
+                let live = PrivateBT.battery(of: bt)
+                device.battery = live.merged(with: prof?.battery)
+                device.batteryIsLive = !live.isEmpty
+
+                let raw = Int(bt.rawRSSI())
+                if raw != 127 && raw != 0 { device.rssi = raw }
+
+                device.availableModes = PrivateBT.availableModes(of: bt, productID: prof?.productID, configs: knownConfigs[id])
+                if device.supportsListeningModes {
+                    device.listeningMode = knownModes[id].flatMap(ListeningMode.init(rawValue:)) ?? PrivateBT.listeningMode(of: bt)
+                    if let (mode, when) = modeOverride[id], Date().timeIntervalSince(when) < 4 {
+                        device.listeningMode = mode
+                    }
+                }
+                (device.primaryInEar, device.secondaryInEar) = PrivateBT.inEar(of: bt)
+                (device.powerMode, device.sniffIntervalMs) = PrivateBT.powerMode(of: bt)
+                device.codecID = PrivateBT.codecID(of: bt)
+                device.connectionHandle = PrivateBT.u16(bt, "getConnectionHandle")
+
+                switch bt.getLinkType() {
+                case 0: device.linkType = L("SCO (voz)")
+                case 1: device.linkType = L("ACL (dados/A2DP)")
+                case 2: device.linkType = L("eSCO (voz estendida)")
+                default: device.linkType = nil
+                }
+                let enc = bt.getEncryptionMode()
+                // 0 também é devolvido quando o valor não está disponível, então só mostramos se ativo.
+                if enc != 0 { device.encryption = enc == 2 ? L("Ativada (AES-CCM)") : L("Ativada") }
+
+                if kind.isAudio {
+                    device.audio = AudioSystem.routeInfo(forAddress: id, name: name)
+                }
+                let nameKeys = [prof?.name, bt.name, name].compactMap { $0?.normalizedName }
+                if let link = nameKeys.lazy.compactMap({ self.links[$0] }).first,
+                   Date().timeIntervalSince(link.timestamp) < 45 {
+                    device.link = link
+                    if device.rssi == nil { device.rssi = link.rssi }
+                }
+                if device.rssi == nil { device.rssi = prof?.rssi }
+                appendSample(for: id, rssi: device.rssi, bitrate: device.link?.bitrateKbps)
+            } else {
+                device.battery = prof?.battery ?? BatteryInfo()
+            }
+            result.append(device)
+        }
+
+        result.sort { a, b in
+            if a.isConnected != b.isConnected { return a.isConnected }
+            if a.kind.isAudio != b.kind.isAudio { return a.kind.isAudio }
+            return a.name.localizedStandardCompare(b.name) == .orderedAscending
+        }
+
+        handles = newHandles
+        let previousDevices = devices
+        if result != devices { devices = result }
+
+        let connectedIDs = Set(result.filter { $0.isConnected && $0.kind.isAudio }.map(\.id))
+        if let before = lastConnectedAudio {
+            for id in connectedIDs.subtracting(before) {
+                if let d = result.first(where: { $0.id == id }) { onConnectionChange?(d, true) }
+            }
+            for id in before.subtracting(connectedIDs) {
+                let d = result.first(where: { $0.id == id }) ?? previousDevices.first(where: { $0.id == id })
+                if let d { onConnectionChange?(d, false) }
+            }
+        }
+        lastConnectedAudio = connectedIDs
+        if selectedID == nil || !devices.contains(where: { $0.id == selectedID }) {
+            selectedID = (connectedAudio.first ?? audioDevices.first ?? devices.first)?.id
+        }
+    }
+
+    // MARK: Leitura profunda (system_profiler + log do bluetoothd)
+
+    func probe() {
+        guard !isProbing else { return }
+        isProbing = true
+        let window = didLongProbe ? "20s" : "30m"
+        didLongProbe = true
+        Task.detached(priority: .utility) { [weak self] in
+            let result = SystemProbe.read(logWindow: window)
+            await self?.apply(result)
+        }
+    }
+
+    private func apply(_ result: SystemProbe.Result) {
+        isProbing = false
+        lastProbe = Date()
+        if var c = result.controller {
+            if c.lmpVersion == nil { c.lmpVersion = controller?.lmpVersion }
+            controller = c
+        }
+        profilerDevices.merge(result.devices) { _, new in new }
+        for link in result.links {
+            links[link.deviceName.normalizedName] = link
+        }
+        if !result.listeningModes.isEmpty || !result.listeningConfigs.isEmpty {
+            knownModes.merge(result.listeningModes) { _, new in new }
+            knownConfigs.merge(result.listeningConfigs) { _, new in new }
+            UserDefaults.standard.set(knownModes.mapValues { Int($0) }, forKey: "listeningModes")
+            UserDefaults.standard.set(knownConfigs.mapValues { Int($0) }, forKey: "listeningConfigs")
+        }
+        refreshFast()
+    }
+
+    private func appendSample(for id: String, rssi: Int?, bitrate: Int?) {
+        var list = history[id] ?? []
+        list.append(SignalSample(date: Date(), rssi: rssi, bitrate: bitrate))
+        if list.count > 90 { list.removeFirst(list.count - 90) }
+        history[id] = list
+    }
+
+    // MARK: Ações
+
+    /// Troca o modo pelo menu de Som da Central de Controle (via Acessibilidade).
+    /// O setter do IOBluetooth só muda o valor em cache no Mac e não chega ao fone.
+    func setListeningMode(_ mode: ListeningMode, for id: String) {
+        guard device(id) != nil else { return }
+        accessibilityTrusted = ControlCenterBridge.isTrusted
+        guard accessibilityTrusted else {
+            flash(L("Permita o BTPhone Info em Acessibilidade para trocar o modo."))
+            return
+        }
+        let previous = device(id)?.listeningMode
+        modeOverride[id] = (mode, Date())
+        update(id) { $0.listeningMode = mode }
+        switchingMode = true
+        Task.detached(priority: .userInitiated) { [weak self] in
+            var failure: String?
+            do { try ControlCenterBridge.setMode(mode) } catch { failure = error.localizedDescription }
+            await MainActor.run {
+                guard let self else { return }
+                self.switchingMode = false
+                if let failure {
+                    self.modeOverride[id] = nil
+                    self.update(id) { $0.listeningMode = previous }
+                    self.flash(failure)
+                } else {
+                    self.knownModes[id] = mode.rawValue
+                }
+                self.refreshFast()
+            }
+        }
+    }
+
+    func requestAccessibility() {
+        ControlCenterBridge.requestTrust()
+    }
+
+    func setVolume(_ value: Float, for id: String) {
+        guard let out = device(id)?.audio?.outputID else { return }
+        AudioSystem.setVolume(out, value)
+        update(id) { $0.audio?.volume = value }
+    }
+
+    func setBalance(_ value: Float, for id: String) {
+        guard let out = device(id)?.audio?.outputID else { return }
+        AudioSystem.setBalance(out, value)
+        update(id) { $0.audio?.balance = value }
+    }
+
+    func toggleMute(for id: String) {
+        guard let audio = device(id)?.audio, let out = audio.outputID else { return }
+        let newValue = !(audio.muted ?? false)
+        AudioSystem.setMuted(out, newValue)
+        update(id) { $0.audio?.muted = newValue }
+    }
+
+    func makeDefaultOutput(_ id: String) {
+        guard let out = device(id)?.audio?.outputID else { return }
+        if AudioSystem.setDefaultDevice(out, output: true) {
+            update(id) { $0.audio?.isDefaultOutput = true }
+        }
+    }
+
+    /// Volta o microfone padrão para o do Mac, tirando o fone do perfil HFP (chamada)
+    /// e devolvendo a qualidade A2DP.
+    func releaseMicrophone() {
+        let builtIn = AudioSystem.deviceIDs().first { isBuiltInInput($0) }
+        if let builtIn { AudioSystem.setDefaultDevice(builtIn, output: false) }
+        refreshFast()
+    }
+
+    private func isBuiltInInput(_ id: AudioDeviceID) -> Bool {
+        var addr = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyTransportType,
+                                              mScope: kAudioObjectPropertyScopeGlobal,
+                                              mElement: kAudioObjectPropertyElementMain)
+        var t: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        guard AudioObjectGetPropertyData(id, &addr, 0, nil, &size, &t) == noErr,
+              t == kAudioDeviceTransportTypeBuiltIn else { return false }
+        var sAddr = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreams,
+                                               mScope: kAudioDevicePropertyScopeInput,
+                                               mElement: kAudioObjectPropertyElementMain)
+        var sSize: UInt32 = 0
+        AudioObjectGetPropertyDataSize(id, &sAddr, 0, nil, &sSize)
+        return sSize > 0
+    }
+
+    func connect(_ id: String) {
+        guard let bt = handles[id] else { return }
+        pendingConnection.insert(id)
+        connector.connect(bt, id: id)
+    }
+
+    func disconnect(_ id: String) {
+        guard let bt = handles[id] else { return }
+        bt.closeConnection()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.refreshFast() }
+    }
+
+    func device(_ id: String) -> HeadphoneDevice? { devices.first { $0.id == id } }
+
+    private func update(_ id: String, _ change: (inout HeadphoneDevice) -> Void) {
+        guard let i = devices.firstIndex(where: { $0.id == id }) else { return }
+        change(&devices[i])
+    }
+
+    private func flash(_ text: String) {
+        message = text
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
+            if self?.message == text { self?.message = nil }
+        }
+    }
+
+    // MARK: Identificação
+
+    static func detectKind(name: String, major: UInt32, minor: UInt32,
+                           vendorID: String?, productID: String?, minorType: String?) -> DeviceKind {
+        let lower = name.lowercased()
+        let isApple = vendorID?.lowercased().hasPrefix("0x004c") ?? false
+        let pid = productID?.lowercased().prefix(6).description ?? ""
+
+        if isApple || lower.contains("airpods") {
+            if ["0x200a", "0x201f"].contains(pid) || lower.contains("max") { return .airpodsMax }
+            if ["0x200e", "0x2014", "0x2024", "0x2027"].contains(pid) || lower.contains("pro") { return .airpodsPro }
+            if lower.contains("airpods") || ["0x2002", "0x200f", "0x2013", "0x2019", "0x201b"].contains(pid) { return .airpods }
+        }
+        if lower.hasPrefix("beats") || lower.contains("powerbeats") { return .beats }
+
+        switch minorType?.lowercased() {
+        case "headphones": return .headphones
+        case "headset", "handsfree": return .headset
+        case "loudspeaker", "portable audio", "hifi audio": return .speaker
+        case "keyboard": return .keyboard
+        case "mouse", "trackpad": return .mouse
+        case "gamepad", "joystick": return .gamepad
+        default: break
+        }
+
+        switch major {
+        case 0x04:
+            switch minor {
+            case 0x01, 0x02: return .headset
+            case 0x05, 0x07, 0x0A: return .speaker
+            default: return .headphones
+            }
+        case 0x01: return .computer
+        case 0x02: return .phone
+        case 0x05:
+            if minor & 0x10 != 0 { return .keyboard }
+            if minor & 0x20 != 0 { return .mouse }
+            return .gamepad
+        default: return .other
+        }
+    }
+}
+
+/// Recebe o callback assíncrono do `openConnection:`.
+final class ConnectionHelper: NSObject {
+    var onComplete: ((String, IOReturn) -> Void)?
+    private var pending: [ObjectIdentifier: String] = [:]
+
+    func connect(_ device: IOBluetoothDevice, id: String) {
+        pending[ObjectIdentifier(device)] = id
+        let status = device.openConnection(self)
+        if status != kIOReturnSuccess {
+            pending[ObjectIdentifier(device)] = nil
+            onComplete?(id, status)
+        }
+    }
+
+    var onLinkChange: (() -> Void)?
+    private var connectNotification: IOBluetoothUserNotification?
+    private var disconnectNotifications: [String: IOBluetoothUserNotification] = [:]
+
+    /// Recebe avisos de conexão de qualquer dispositivo e, para cada um conectado,
+    /// registra o aviso de desconexão.
+    func startMonitoring() {
+        connectNotification = IOBluetoothDevice.register(forConnectNotifications: self,
+                                                         selector: #selector(deviceConnected(_:device:)))
+    }
+
+    @objc func deviceConnected(_ note: IOBluetoothUserNotification, device: IOBluetoothDevice) {
+        let id = BTAddress.normalize(device.addressString ?? "")
+        disconnectNotifications[id]?.unregister()
+        disconnectNotifications[id] = device.register(forDisconnectNotification: self,
+                                                      selector: #selector(deviceDisconnected(_:device:)))
+        onLinkChange?()
+    }
+
+    @objc func deviceDisconnected(_ note: IOBluetoothUserNotification, device: IOBluetoothDevice) {
+        let id = BTAddress.normalize(device.addressString ?? "")
+        disconnectNotifications.removeValue(forKey: id)?.unregister()
+        onLinkChange?()
+    }
+
+    @objc func connectionComplete(_ device: IOBluetoothDevice, status: IOReturn) {
+        let id = pending.removeValue(forKey: ObjectIdentifier(device)) ?? BTAddress.normalize(device.addressString ?? "")
+        onComplete?(id, status)
+    }
+}
