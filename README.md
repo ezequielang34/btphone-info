@@ -4,6 +4,8 @@
 
 A native app for macOS 26+ (SwiftUI + Liquid Glass) that shows the information macOS hides about your Bluetooth headphones and lets you control them.
 
+**[⬇︎ Download the latest version](https://github.com/ezequielang34/btphone-info/releases/latest)** · macOS 26+ · Apple Silicon and Intel
+
 <p align="center">
   <img src="docs/screenshots/main-en.png" width="820" alt="BTPhone Info main window">
 </p>
@@ -39,8 +41,18 @@ There is also a menu bar icon with battery, noise mode and volume.
 1. Download `BTPhone-Info-<version>.zip` from [Releases](https://github.com/ezequielang34/btphone-info/releases/latest) and unzip it.
 2. Move **BTPhone Info.app** to the Applications folder.
 3. The app is not notarized by Apple (that needs a paid developer account), so macOS blocks it the first time. Open it once, then go to **System Settings › Privacy & Security** and click **Open Anyway**.
+4. When the app asks for Bluetooth access, click **Allow**.
+5. To switch AirPods noise modes, turn on BTPhone Info in **System Settings › Privacy & Security › Accessibility**. Everything else works without it.
 
 Requires macOS 26 or later, on Apple Silicon or Intel.
+
+### Uninstall
+
+Drag **BTPhone Info.app** to the Trash and remove it from **Privacy & Security › Accessibility**. To also erase its settings:
+
+```bash
+defaults delete app.foneglass.FoneGlass
+```
 
 ## Privacy
 
@@ -61,22 +73,27 @@ open "build/BTPhone Info.app"
 
 Local builds are signed with a code signing certificate named **BTPhone Info Local Signing** if your keychain has one, so the Bluetooth and Accessibility permissions carry over to new builds; without it they are ad-hoc signed and macOS asks again after each build.
 
-On first launch macOS asks for Bluetooth permission. To change the noise mode, turn on BTPhone Info in System Settings › Privacy & Security › Accessibility.
+The permissions are the same as in [Install](#install).
 
 Diagnostics, only in `./build.sh debug` builds (if a macOS update changes the Sound menu):
 
 ```bash
 open -W "build/BTPhone Info.app" --args --dump-cc     # writes ~/Library/Caches/btphone-ax.txt
 open -W "build/BTPhone Info.app" --args --test-mode 2 # 1 off, 2 noise cancellation, 3 transparency, 4 adaptive
-open "build/BTPhone Info.app" --args --test-popup   # shows the connect and disconnect alerts
+open "build/BTPhone Info.app" --args --test-popup AirPods  # shows the connect and disconnect alerts for that headphone
 ```
 
 ## Limitations
 
 - Noise cancellation on Sony, Bose, JBL and other headphones uses proprietary protocols; macOS has no way to control it.
 - The direct noise mode API (`CBController`) requires an Apple-only entitlement, so switching goes through the Sound menu, which must be visible in the menu bar and flashes for a moment.
-- Codec and bitrate come from `bluetoothd` diagnostics and only show up while audio is playing.
+- Codec, bitrate and signal readings come from `bluetoothd` diagnostics, so they only show up while the headphones are the audio output and something is playing. Otherwise the app shows that there is no reading instead of zeros.
 - Private IOBluetooth properties may change in future macOS versions; the app checks each one before using it.
+
+## Changes
+
+- **1.0 (build 3):** headphones that are connected but not playing no longer show zeroed readings (0 kbps, 0 dBm "Excellent") as if they were real.
+- **1.0 (build 2):** first release.
 
 ## Support the project ☕
 

@@ -4,6 +4,8 @@
 
 App nativo para macOS 26+ (SwiftUI + Liquid Glass) que mostra informações que o macOS esconde sobre fones Bluetooth e permite controlá-los.
 
+**[⬇︎ Baixar a versão mais recente](https://github.com/ezequielang34/btphone-info/releases/latest)** · macOS 26+ · Apple Silicon e Intel
+
 <p align="center">
   <img src="docs/screenshots/main-pt.png" width="820" alt="Janela principal do BTPhone Info">
 </p>
@@ -39,8 +41,18 @@ Também tem um ícone na barra de menus com bateria, modo de ruído e volume.
 1. Baixe `BTPhone-Info-<versão>.zip` em [Releases](https://github.com/ezequielang34/btphone-info/releases/latest) e descompacte.
 2. Mova o **BTPhone Info.app** para a pasta Aplicativos.
 3. O app não é autenticado pela Apple (isso exige uma conta paga de desenvolvedor), então o macOS bloqueia na primeira vez. Abra uma vez, vá em **Ajustes do Sistema › Privacidade e Segurança** e clique em **Abrir Mesmo Assim**.
+4. Quando o app pedir acesso ao Bluetooth, clique em **Permitir**.
+5. Para trocar o modo de ruído dos AirPods, ative o BTPhone Info em **Ajustes do Sistema › Privacidade e Segurança › Acessibilidade**. O resto funciona sem isso.
 
 Precisa do macOS 26 ou mais novo, em Apple Silicon ou Intel.
+
+### Desinstalar
+
+Arraste o **BTPhone Info.app** para o Lixo e remova-o de **Privacidade e Segurança › Acessibilidade**. Para apagar também os ajustes:
+
+```bash
+defaults delete app.foneglass.FoneGlass
+```
 
 ## Privacidade
 
@@ -61,22 +73,27 @@ open "build/BTPhone Info.app"
 
 Os builds locais são assinados com um certificado de assinatura de código chamado **BTPhone Info Local Signing**, se ele existir nas suas Chaves; assim as permissões de Bluetooth e Acessibilidade continuam valendo nos builds novos. Sem ele, a assinatura é ad-hoc e o macOS pede as permissões de novo a cada build.
 
-Na primeira abertura o macOS pede permissão de Bluetooth. Para trocar o modo de ruído, ative o BTPhone Info em Ajustes › Privacidade e Segurança › Acessibilidade.
+As permissões são as mesmas de [Instalar](#instalar).
 
 Diagnóstico, só em compilações `./build.sh debug` (se uma atualização do macOS mudar o menu de Som):
 
 ```bash
 open -W "build/BTPhone Info.app" --args --dump-cc     # grava ~/Library/Caches/btphone-ax.txt
 open -W "build/BTPhone Info.app" --args --test-mode 2 # 1 desligado, 2 cancelamento, 3 transparência, 4 adaptativo
-open "build/BTPhone Info.app" --args --test-popup   # mostra o aviso de conexão e de desconexão
+open "build/BTPhone Info.app" --args --test-popup AirPods  # mostra o aviso de conexão e de desconexão desse fone
 ```
 
 ## Limitações
 
 - O cancelamento de ruído de fones Sony, Bose, JBL etc. usa protocolos proprietários; o macOS não tem como controlá-lo.
 - A API direta de modo de ruído (`CBController`) exige um entitlement exclusivo da Apple, por isso a troca passa pelo menu de Som, que precisa estar visível na barra de menus e pisca por um instante.
-- Codec e bitrate vêm do diagnóstico do `bluetoothd` e só aparecem enquanto há áudio tocando.
+- Codec, bitrate e as leituras de sinal vêm do diagnóstico do `bluetoothd`, então só aparecem quando o fone é a saída de áudio e há algo tocando. Fora disso, o app mostra que não há leitura em vez de zeros.
 - As propriedades privadas do IOBluetooth podem mudar em versões futuras do macOS; o app verifica cada uma antes de usar.
+
+## Mudanças
+
+- **1.0 (build 3):** fones conectados mas sem tocar não mostram mais leituras zeradas (0 kbps, 0 dBm "Excelente") como se fossem reais.
+- **1.0 (build 2):** primeira versão.
 
 ## Apoie o projeto ☕
 
