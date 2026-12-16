@@ -101,7 +101,7 @@ open "build/BTPhone Info.app" --args --test-popup AirPods  # shows the connect a
 ## Limitations
 
 - Noise cancellation on Sony, Bose, JBL and other headphones uses proprietary protocols; macOS has no way to control it.
-- The direct noise mode API (`CBController`) requires an Apple-only entitlement, so switching goes through the Sound menu, which must be visible in the menu bar and flashes for a moment.
+- The direct noise mode API (`CBController`) requires an Apple-only entitlement, so switching goes through the Sound menu, which flashes for a moment: the Sound icon in the menu bar if it is there, otherwise Control Center's Sound module.
 - Codec, bitrate and signal readings come from `bluetoothd` diagnostics, so they only show up while the headphones are the audio output and something is playing. Otherwise the app shows that there is no reading instead of zeros.
 - Private IOBluetooth properties may change in future macOS versions; the app checks each one before using it.
 

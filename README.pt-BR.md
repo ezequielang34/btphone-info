@@ -101,7 +101,7 @@ open "build/BTPhone Info.app" --args --test-popup AirPods  # mostra o aviso de c
 ## Limitações
 
 - O cancelamento de ruído de fones Sony, Bose, JBL etc. usa protocolos proprietários; o macOS não tem como controlá-lo.
-- A API direta de modo de ruído (`CBController`) exige um entitlement exclusivo da Apple, por isso a troca passa pelo menu de Som, que precisa estar visível na barra de menus e pisca por um instante.
+- A API direta de modo de ruído (`CBController`) exige um entitlement exclusivo da Apple, por isso a troca passa pelo menu de Som, que pisca por um instante: o ícone de Som na barra de menus, se estiver lá, ou o módulo de Som da Central de Controle.
 - Codec, bitrate e as leituras de sinal vêm do diagnóstico do `bluetoothd`, então só aparecem quando o fone é a saída de áudio e há algo tocando. Fora disso, o app mostra que não há leitura em vez de zeros.
 - As propriedades privadas do IOBluetooth podem mudar em versões futuras do macOS; o app verifica cada uma antes de usar.
 

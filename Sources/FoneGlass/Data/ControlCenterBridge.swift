@@ -5,6 +5,10 @@ import ApplicationServices
 /// Troca o modo de ruído dos AirPods clicando, via Acessibilidade, no menu de
 /// Som da Central de Controle. É o único caminho que funciona fora dos apps da
 /// Apple: a API direta (CBController) exige um entitlement exclusivo da Apple.
+///
+/// Com o ícone de Som na barra de menus, abre o menu dele. Sem o ícone, abre a
+/// Central de Controle (sempre presente) e o módulo de Som dela, que mostra a
+/// mesma lista de saídas com os modos de audição.
 enum ControlCenterBridge {
     enum Failure: LocalizedError {
         case notTrusted, controlCenterNotRunning, soundItemNotFound, optionNotFound(String)
@@ -50,17 +54,34 @@ enum ControlCenterBridge {
         guard isTrusted else { throw Failure.notTrusted }
         let apps = hostApps()
         guard !apps.isEmpty else { throw Failure.controlCenterNotRunning }
-        guard let soundItem = soundMenuItem(in: apps) else { throw Failure.soundItemNotFound }
+        let opener: AXUIElement
+        var needsSoundModule = false
+        if let soundItem = soundMenuItem(in: apps) {
+            opener = soundItem
+        } else if let cc = controlCenterItem(in: apps) {
+            opener = cc
+            needsSoundModule = true
+        } else {
+            throw Failure.soundItemNotFound
+        }
 
-        AXUIElementPerformAction(soundItem, kAXPressAction as CFString)
-        defer { closeMenu(apps: apps, item: soundItem) }
+        AXUIElementPerformAction(opener, kAXPressAction as CFString)
+        defer { closeMenu(apps: apps, item: opener) }
 
         let wanted = labels(for: mode)
         var expanded = false
         // O menu leva alguns décimos de segundo para montar.
-        for attempt in 0..<25 {
+        for attempt in 0..<30 {
             Thread.sleep(forTimeInterval: 0.1)
             let elements = menuElements(in: apps)
+            if needsSoundModule {
+                // Central de Controle aberta: entra no módulo de Som quando ele aparecer.
+                if let module = elements.first(where: { string($0, kAXIdentifierAttribute) == "module-Sound" }) {
+                    AXUIElementPerformAction(module, kAXPressAction as CFString)
+                    needsSoundModule = false
+                }
+                continue
+            }
             if let option = listeningOption(in: elements, wanted: wanted) {
                 if (valueText(option) ?? "") != "1" {
                     AXUIElementPerformAction(option, kAXPressAction as CFString)
@@ -205,6 +226,15 @@ enum ControlCenterBridge {
         }
         // Reserva: procura o ícone direto na barra de menus.
         return menuBarScan().map(\.0).first(where: isSoundItem)
+    }
+
+    /// Ícone da Central de Controle, que o macOS sempre mostra na barra de menus.
+    private static func controlCenterItem(in apps: [AXUIElement]) -> AXUIElement? {
+        let isCC: (AXUIElement) -> Bool = { string($0, kAXIdentifierAttribute) == "com.apple.menuextra.controlcenter" }
+        for app in apps {
+            if let item = children(of: copy(app, "AXExtrasMenuBar")).first(where: isCC) { return item }
+        }
+        return menuBarScan().map(\.0).first(where: isCC)
     }
 
     private static func closeMenu(apps: [AXUIElement], item: AXUIElement) {
