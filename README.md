@@ -44,6 +44,8 @@ Only the Command Line Tools are needed (no Xcode):
 open "build/BTPhone Info.app"
 ```
 
+Local builds are signed with a code signing certificate named **BTPhone Info Local Signing** if your keychain has one, so the Bluetooth and Accessibility permissions carry over to new builds; without it they are ad-hoc signed and macOS asks again after each build.
+
 On first launch macOS asks for Bluetooth permission. To change the noise mode, turn on BTPhone Info in System Settings › Privacy & Security › Accessibility.
 
 Diagnostics, only in `./build.sh debug` builds (if a macOS update changes the Sound menu):

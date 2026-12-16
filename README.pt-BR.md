@@ -44,6 +44,8 @@ Precisa só das Command Line Tools (não precisa do Xcode):
 open "build/BTPhone Info.app"
 ```
 
+Os builds locais são assinados com um certificado de assinatura de código chamado **BTPhone Info Local Signing**, se ele existir nas suas Chaves; assim as permissões de Bluetooth e Acessibilidade continuam valendo nos builds novos. Sem ele, a assinatura é ad-hoc e o macOS pede as permissões de novo a cada build.
+
 Na primeira abertura o macOS pede permissão de Bluetooth. Para trocar o modo de ruído, ative o BTPhone Info em Ajustes › Privacidade e Segurança › Acessibilidade.
 
 Diagnóstico, só em compilações `./build.sh debug` (se uma atualização do macOS mudar o menu de Som):

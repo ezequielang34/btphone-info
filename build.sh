@@ -6,10 +6,13 @@
 #   ./build.sh dist    versão para distribuir: binário universal (Apple Silicon + Intel)
 #                      e "build/BTPhone-Info-<versão>.zip" pronto para a release.
 #
-# Todos os modos usam hardened runtime e a assinatura ad-hoc padrão, presa ao
-# binário exato: nenhum outro app com o mesmo identificador herda as permissões
-# de Bluetooth e Acessibilidade. Por isso o macOS pede as permissões de novo a
-# cada build novo.
+# Assinatura (sempre com hardened runtime):
+# - Uso local e debug: se as Chaves tiverem o certificado "BTPhone Info Local
+#   Signing", assina com ele. O requisito fica "identificador + este certificado":
+#   as permissões de Bluetooth e Acessibilidade valem para todo build novo e
+#   nenhum outro app consegue herdá-las sem a chave privada, que só existe aqui.
+# - Sem o certificado, e sempre no modo dist: assinatura ad-hoc padrão, presa ao
+#   binário exato (o macOS pede as permissões de novo a cada build novo).
 #
 # O código-fonte e o identificador do bundle mantêm o nome interno FoneGlass.
 set -euo pipefail
@@ -38,7 +41,14 @@ cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 for lang in pt-BR en es; do mkdir -p "$APP/Contents/Resources/$lang.lproj"; done
 
 BUNDLE_ID="app.foneglass.FoneGlass"
-codesign --force --sign - --identifier "$BUNDLE_ID" --options runtime --timestamp=none "$APP"
+CERT_NAME="BTPhone Info Local Signing"
+IDENTITY="-"
+if [ "$MODE" != "dist" ]; then
+    CERT_SHA1="$(security find-certificate -c "$CERT_NAME" -Z 2>/dev/null | awk '/SHA-1/ {print $3}' | head -1)"
+    [ -n "$CERT_SHA1" ] && IDENTITY="$CERT_SHA1"
+fi
+codesign --force --sign "$IDENTITY" --identifier "$BUNDLE_ID" --options runtime --timestamp=none "$APP"
+if [ "$IDENTITY" = "-" ]; then echo "Assinatura: ad-hoc"; else echo "Assinatura: $CERT_NAME"; fi
 codesign --verify --strict "$APP"
 
 if [ "$MODE" = "dist" ]; then
