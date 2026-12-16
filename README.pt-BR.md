@@ -19,18 +19,34 @@ App nativo para macOS 26+ (SwiftUI + Liquid Glass) que mostra informações que 
 
 Também tem um ícone na barra de menus com bateria, modo de ruído e volume.
 
+## Instalar
+
+1. Baixe `BTPhone-Info-<versão>.zip` em [Releases](https://github.com/ezequielang34/btphone-info/releases/latest) e descompacte.
+2. Mova o **BTPhone Info.app** para a pasta Aplicativos.
+3. O app não é autenticado pela Apple (isso exige uma conta paga de desenvolvedor), então o macOS bloqueia na primeira vez. Abra uma vez, vá em **Ajustes do Sistema › Privacidade e Segurança** e clique em **Abrir Mesmo Assim**.
+
+Precisa do macOS 26 ou mais novo, em Apple Silicon ou Intel.
+
+## Privacidade
+
+- Nada sai do seu Mac: o app não faz conexões de rede. Os únicos links que ele abre são os botões de PayPal e GitHub da aba Sobre, no seu navegador.
+- Endereços Bluetooth e números de série só aparecem na tela e nunca são gravados em disco.
+- O app salva só os ajustes e o último modo de ruído visto para cada **modelo** de fone (por exemplo, AirPods Pro), não para cada aparelho.
+
 ## Compilar
 
 Precisa só das Command Line Tools (não precisa do Xcode):
 
 ```bash
-./build.sh
+./build.sh          # uso local
+./build.sh debug    # inclui os modos de diagnóstico abaixo
+./build.sh dist     # app universal + zip para uma release
 open "build/BTPhone Info.app"
 ```
 
 Na primeira abertura o macOS pede permissão de Bluetooth. Para trocar o modo de ruído, ative o BTPhone Info em Ajustes › Privacidade e Segurança › Acessibilidade.
 
-Diagnóstico (se uma atualização do macOS mudar o menu de Som):
+Diagnóstico, só em compilações `./build.sh debug` (se uma atualização do macOS mudar o menu de Som):
 
 ```bash
 open -W "build/BTPhone Info.app" --args --dump-cc     # grava ~/Library/Caches/btphone-ax.txt

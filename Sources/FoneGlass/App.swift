@@ -10,6 +10,8 @@ struct FoneGlassApp: App {
     private let popup: ConnectionPopupController
 
     init() {
+        #if DEBUG
+        // Modos de diagnóstico: só existem na compilação de desenvolvimento.
         if let i = CommandLine.arguments.firstIndex(of: "--test-mode"), i + 1 < CommandLine.arguments.count,
            let raw = UInt8(CommandLine.arguments[i + 1]), let mode = ListeningMode(rawValue: raw) {
             // Diagnóstico: troca o modo pela Central de Controle, registra e sai.
@@ -33,10 +35,12 @@ struct FoneGlassApp: App {
                 DispatchQueue.main.async { NSApp.terminate(nil) }
             }
         }
+        #endif
         AppSettings.shared.applyAppearance()
         store = BluetoothStore()
         popup = ConnectionPopupController(store: store)
         MenuWindowStyler.install()
+        #if DEBUG
         if CommandLine.arguments.contains("--test-popup") {
             // Diagnóstico: mostra o aviso de conexão e depois o de desconexão.
             let store = store, popup = popup
@@ -49,6 +53,7 @@ struct FoneGlassApp: App {
                 popup.show(d, connected: false)
             }
         }
+        #endif
     }
 
     var body: some Scene {

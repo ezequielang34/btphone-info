@@ -19,18 +19,34 @@ A native app for macOS 26+ (SwiftUI + Liquid Glass) that shows the information m
 
 There is also a menu bar icon with battery, noise mode and volume.
 
+## Install
+
+1. Download `BTPhone-Info-<version>.zip` from [Releases](https://github.com/ezequielang34/btphone-info/releases/latest) and unzip it.
+2. Move **BTPhone Info.app** to the Applications folder.
+3. The app is not notarized by Apple (that needs a paid developer account), so macOS blocks it the first time. Open it once, then go to **System Settings › Privacy & Security** and click **Open Anyway**.
+
+Requires macOS 26 or later, on Apple Silicon or Intel.
+
+## Privacy
+
+- Nothing leaves your Mac: the app makes no network connections. The only links it opens are the PayPal and GitHub buttons in the About tab, in your browser.
+- Bluetooth addresses and serial numbers are only shown on screen and never saved to disk.
+- The app saves only its settings and the last noise mode seen for each headphone **model** (for example, AirPods Pro), not for each device.
+
 ## Build
 
 Only the Command Line Tools are needed (no Xcode):
 
 ```bash
-./build.sh
+./build.sh          # local build
+./build.sh debug    # includes the diagnostic modes below
+./build.sh dist     # universal app + zip for a release
 open "build/BTPhone Info.app"
 ```
 
 On first launch macOS asks for Bluetooth permission. To change the noise mode, turn on BTPhone Info in System Settings › Privacy & Security › Accessibility.
 
-Diagnostics (if a macOS update changes the Sound menu):
+Diagnostics, only in `./build.sh debug` builds (if a macOS update changes the Sound menu):
 
 ```bash
 open -W "build/BTPhone Info.app" --args --dump-cc     # writes ~/Library/Caches/btphone-ax.txt

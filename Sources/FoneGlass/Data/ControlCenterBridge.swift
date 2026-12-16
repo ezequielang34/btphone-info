@@ -120,6 +120,7 @@ enum ControlCenterBridge {
 
     /// Abre o menu de Som e grava a árvore de Acessibilidade em
     /// ~/Library/Caches/btphone-ax.txt. Usado com `open … --args --dump-cc`.
+    #if DEBUG
     static func dumpSoundMenu() {
         var out = "trusted=\(isTrusted)\n"
         defer {
@@ -140,6 +141,7 @@ enum ControlCenterBridge {
         }
         closeMenu(apps: apps, item: sound)
     }
+    #endif
 
     // MARK: Árvore AX
 

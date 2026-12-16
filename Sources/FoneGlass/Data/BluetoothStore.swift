@@ -36,11 +36,15 @@ final class BluetoothStore {
     @ObservationIgnored private let connector = ConnectionHelper()
     @ObservationIgnored private var modeOverride: [String: (ListeningMode, Date)] = [:]
     /// Último modo de escuta e máscara de modos vistos no log, por endereço.
-    /// Persistidos para o app saber o modo atual mesmo logo ao abrir.
-    @ObservationIgnored private var knownModes: [String: UInt8] =
-        (UserDefaults.standard.dictionary(forKey: "listeningModes") as? [String: Int] ?? [:]).mapValues { UInt8(clamping: $0) }
-    @ObservationIgnored private var knownConfigs: [String: UInt32] =
-        (UserDefaults.standard.dictionary(forKey: "listeningConfigs") as? [String: Int] ?? [:]).mapValues { UInt32(clamping: $0) }
+    /// Ficam só na memória: o endereço Bluetooth nunca é gravado em disco.
+    @ObservationIgnored private var knownModes: [String: UInt8] = [:]
+    @ObservationIgnored private var knownConfigs: [String: UInt32] = [:]
+    /// O que é salvo entre aberturas, por modelo (ID do produto, ex.: "0x2024"),
+    /// que não identifica o aparelho de ninguém.
+    @ObservationIgnored private var modelModes: [String: Int] =
+        UserDefaults.standard.dictionary(forKey: "listeningModesByModel") as? [String: Int] ?? [:]
+    @ObservationIgnored private var modelConfigs: [String: Int] =
+        UserDefaults.standard.dictionary(forKey: "listeningConfigsByModel") as? [String: Int] ?? [:]
     @ObservationIgnored private var didLongProbe = false
     /// Fones de áudio conectados na última atualização (nil antes da primeira),
     /// usado para detectar conexões e desconexões.
@@ -49,6 +53,7 @@ final class BluetoothStore {
     @ObservationIgnored var onConnectionChange: ((HeadphoneDevice, Bool) -> Void)?
 
     init() {
+        Self.removeLegacyAddressData()
         connector.onComplete = { [weak self] id, status in
             Task { @MainActor in
                 guard let self else { return }
@@ -121,9 +126,10 @@ final class BluetoothStore {
                 let raw = Int(bt.rawRSSI())
                 if raw != 127 && raw != 0 { device.rssi = raw }
 
-                device.availableModes = PrivateBT.availableModes(of: bt, productID: prof?.productID, configs: knownConfigs[id])
+                device.availableModes = PrivateBT.availableModes(of: bt, productID: prof?.productID, configs: knownConfigs[id] ?? modelValue(modelConfigs, prof).map { UInt32(clamping: $0) })
                 if device.supportsListeningModes {
-                    device.listeningMode = knownModes[id].flatMap(ListeningMode.init(rawValue:)) ?? PrivateBT.listeningMode(of: bt)
+                    device.listeningMode = (knownModes[id] ?? modelValue(modelModes, prof).map { UInt8(clamping: $0) })
+                        .flatMap(ListeningMode.init(rawValue:)) ?? PrivateBT.listeningMode(of: bt)
                     if let (mode, when) = modeOverride[id], Date().timeIntervalSince(when) < 4 {
                         device.listeningMode = mode
                     }
@@ -186,6 +192,31 @@ final class BluetoothStore {
         }
     }
 
+    // MARK: Memória do modo de ruído (por modelo, sem endereço)
+
+    private func modelValue(_ table: [String: Int], _ prof: ProfilerDevice?) -> Int? {
+        prof?.productID.flatMap { table[Self.modelKey($0)] }
+    }
+
+    private func rememberForModel(_ id: String, mode: Int? = nil, configs: Int? = nil) {
+        guard let pid = profilerDevices[id]?.productID else { return }
+        let key = Self.modelKey(pid)
+        if let mode { modelModes[key] = mode }
+        if let configs { modelConfigs[key] = configs }
+        UserDefaults.standard.set(modelModes, forKey: "listeningModesByModel")
+        UserDefaults.standard.set(modelConfigs, forKey: "listeningConfigsByModel")
+    }
+
+    private static func modelKey(_ productID: String) -> String {
+        String(productID.prefix(6)).lowercased()
+    }
+
+    /// Apaga o que versões anteriores gravaram indexado pelo endereço Bluetooth.
+    private static func removeLegacyAddressData() {
+        UserDefaults.standard.removeObject(forKey: "listeningModes")
+        UserDefaults.standard.removeObject(forKey: "listeningConfigs")
+    }
+
     // MARK: Leitura profunda (system_profiler + log do bluetoothd)
 
     func probe() {
@@ -213,8 +244,8 @@ final class BluetoothStore {
         if !result.listeningModes.isEmpty || !result.listeningConfigs.isEmpty {
             knownModes.merge(result.listeningModes) { _, new in new }
             knownConfigs.merge(result.listeningConfigs) { _, new in new }
-            UserDefaults.standard.set(knownModes.mapValues { Int($0) }, forKey: "listeningModes")
-            UserDefaults.standard.set(knownConfigs.mapValues { Int($0) }, forKey: "listeningConfigs")
+            for (id, mode) in result.listeningModes { rememberForModel(id, mode: Int(mode)) }
+            for (id, configs) in result.listeningConfigs { rememberForModel(id, configs: Int(configs)) }
         }
         refreshFast()
     }
@@ -253,6 +284,7 @@ final class BluetoothStore {
                     self.flash(failure)
                 } else {
                     self.knownModes[id] = mode.rawValue
+                    self.rememberForModel(id, mode: Int(mode.rawValue))
                 }
                 self.refreshFast()
             }
