@@ -178,6 +178,10 @@ private let translations: [String: (String, String)] = [
     "Conectar": ("Connect", "Conectar"),
     "saída de áudio atual": ("current audio output", "salida de audio actual"),
     "Saída de som atual": ("Current sound output", "Salida de sonido actual"),
+    "Saída de som": ("Sound output", "Salida de sonido"),
+    "Sem som": ("Muted", "Silenciado"),
+    "Aviso de volume": ("Volume alert", "Aviso de volumen"),
+    "Mostra um pop-up no alto da tela ao mudar o volume ou ao tirar e devolver o som.": ("Shows a pop-up at the top of the screen when the volume changes or the sound is muted or unmuted.", "Muestra un aviso en la parte superior de la pantalla al cambiar el volumen o al silenciar y reactivar el sonido."),
     "Este fone não informa a bateria ao macOS. Muitos modelos de terceiros só enviam esse dado pelo app do fabricante ou quando o perfil de chamada (HFP) está ativo.":
         ("These headphones don't report their battery to macOS. Many third-party models only send it through the maker's app or while the call profile (HFP) is active.",
          "Estos auriculares no informan la batería a macOS. Muchos modelos de terceros solo envían ese dato desde la app del fabricante o cuando el perfil de llamada (HFP) está activo."),

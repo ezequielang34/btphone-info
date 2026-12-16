@@ -388,6 +388,7 @@ final class BluetoothStore {
 
     func setVolume(_ value: Float, for id: String) {
         guard let out = device(id)?.audio?.outputID else { return }
+        VolumeWatcher.shared.suppressBriefly()
         AudioSystem.setVolume(out, value)
         update(id) { $0.audio?.volume = value }
     }
@@ -401,6 +402,7 @@ final class BluetoothStore {
     func toggleMute(for id: String) {
         guard let audio = device(id)?.audio, let out = audio.outputID else { return }
         let newValue = !(audio.muted ?? false)
+        VolumeWatcher.shared.suppressBriefly()
         AudioSystem.setMuted(out, newValue)
         update(id) { $0.audio?.muted = newValue }
     }

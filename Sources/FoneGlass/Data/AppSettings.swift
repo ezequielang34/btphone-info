@@ -57,6 +57,10 @@ final class AppSettings {
         didSet { defaults.set(showConnectionPopup, forKey: "showConnectionPopup") }
     }
 
+    var showVolumePopup: Bool {
+        didSet { defaults.set(showVolumePopup, forKey: "showVolumePopup") }
+    }
+
     /// Estado real do item de login no sistema (pode ser mudado também em Ajustes do Sistema).
     private(set) var launchAtLogin = false
     private(set) var launchAtLoginNeedsApproval = false
@@ -69,6 +73,7 @@ final class AppSettings {
         appearance = Appearance(rawValue: defaults.string(forKey: "appearance") ?? "") ?? .system
         transparency = defaults.object(forKey: "transparency") as? Double ?? 0.4
         showConnectionPopup = defaults.object(forKey: "showConnectionPopup") as? Bool ?? true
+        showVolumePopup = defaults.object(forKey: "showVolumePopup") as? Bool ?? true
         refreshLaunchAtLogin()
     }
 

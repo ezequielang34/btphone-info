@@ -37,8 +37,9 @@ A native app for macOS 26+ (SwiftUI + Liquid Glass) that shows the information m
 | Audio | Actual codec (AAC-LC, SBC, aptX…), actual bitrate in kbps, sample rate, format, A2DP/HFP profile, output latency, jitter buffer | `bluetoothd` log (AuLQ), CoreAudio |
 | Connection | RSSI, SNR, noise floor, retransmission rate, band, power mode (Active/Sniff) | IOBluetooth, `bluetoothd` log |
 | Controls | Volume, mute, L/R balance, use as output, connect/disconnect, release the microphone (leaves HFP) | CoreAudio, IOBluetooth |
-| Settings (⌘,) | Language (Portuguese, English or Spanish); light, dark or automatic mode; glass transparency for the window, panel and pop-up; open at login; turn the connection alert on or off | `NSApp.appearance`, `SMAppService.mainApp` |
+| Settings (⌘,) | Language (Portuguese, English or Spanish); light, dark or automatic mode; glass transparency for the window, panel and pop-up; open at login; turn the connection and volume alerts on or off | `NSApp.appearance`, `SMAppService.mainApp` |
 | Connection alert | Liquid Glass pop-up at the top of the screen, with battery levels, when headphones connect or disconnect | IOBluetooth connection notifications |
+| Volume alert | Pop-up in the same style when the volume of the current output goes up or down, or when it is muted or unmuted (keyboard, Control Center or any app) | Core Audio property listeners |
 | Noise control | Noise Cancellation / Transparency / Adaptive (and Off, if enabled in the AirPods settings) | Control Center Sound menu, through Accessibility; current mode read from the `bluetoothd` log |
 | Technical | Firmware, vendor and product IDs, serial numbers, profiles, the Mac's Bluetooth chip and firmware | `system_profiler` |
 | Equalizer | 30-band parametric EQ (1/3 octave, 25 Hz to 20 kHz; peak, low shelf, high shelf; frequency, gain and Q per band) for all Mac audio, with separate settings for each output device (they switch automatically with the Mac's output), a draggable response curve, 11 presets, preamp, saved profiles and import of [AutoEq](https://autoeq.app) ParametricEQ files | Core Audio process tap (macOS 14.2+) |

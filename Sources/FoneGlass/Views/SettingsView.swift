@@ -205,6 +205,18 @@ struct SettingsView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .toggleStyle(.switch)
+
+            Divider()
+
+            Toggle(isOn: $settings.showVolumePopup) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L("Aviso de volume"))
+                    Text(L("Mostra um pop-up no alto da tela ao mudar o volume ou ao tirar e devolver o som."))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .toggleStyle(.switch)
         }
     }
 }
