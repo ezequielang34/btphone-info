@@ -37,16 +37,33 @@ enum SystemProbe {
 
     // MARK: Processo
 
-    /// Versões LMP que o bluetoothd registrou nos últimos segundos ao conectar fones
-    /// clássicos ("Remote classic version information"). O log não diz de qual
-    /// aparelho é cada uma; quem chama associa pelo momento da conexão.
-    static func recentRemoteVersions(seconds: Int) -> [UInt8] {
-        let predicate = #"process == "bluetoothd" AND eventMessage CONTAINS "Remote classic version information""#
-        guard let text = run("/usr/bin/log", ["show", "--last", "\(seconds)s", "--style", "compact", "--predicate", predicate])
-        else { return [] }
-        return text.split(separator: "\n").compactMap { line in
-            firstMatch(#"LMPVersion=([0-9A-Fa-f]+)"#, in: String(line)).flatMap { UInt8($0, radix: 16) }
+    /// Versão LMP de cada fone clássico que conectou dentro de `window` (ex.: "30s", "3h").
+    ///
+    /// Na conexão o bluetoothd registra "ACL connected: <endereço>" e, na mesma thread,
+    /// logo em seguida, "Remote classic version information: ... LMPVersion=0000000C"
+    /// (com o endereço oculto). O par das duas linhas diz de qual aparelho é a versão.
+    /// O resultado fica só na memória de quem chama.
+    static func remoteVersions(window: String) -> [String: UInt8] {
+        let predicate = #"process == "bluetoothd" AND (eventMessage BEGINSWITH "ACL connected:" OR eventMessage CONTAINS "Remote classic version information")"#
+        guard let text = run("/usr/bin/log", ["show", "--last", window, "--style", "compact", "--predicate", predicate])
+        else { return [:] }
+        var lastByThread: [String: String] = [:]
+        var lastAddress: String?
+        var result: [String: UInt8] = [:]
+        for raw in text.split(separator: "\n") {
+            let line = String(raw)
+            let thread = firstMatch(#"bluetoothd\[\d+:([0-9a-f]+)\]"#, in: line) ?? ""
+            if let address = firstMatch(#"ACL connected: ((?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2})"#, in: line) {
+                let id = BTAddress.normalize(address)
+                lastByThread[thread] = id
+                lastAddress = id
+            } else if let hex = firstMatch(#"LMPVersion=([0-9A-Fa-f]+)"#, in: line), let lmp = UInt8(hex, radix: 16),
+                      let id = lastByThread[thread] ?? lastAddress {
+                result[id] = lmp
+                lastByThread[thread] = nil
+            }
         }
+        return result
     }
 
     private static func run(_ path: String, _ args: [String]) -> String? {

@@ -54,8 +54,12 @@ final class BluetoothStore {
     @ObservationIgnored private var batteryProbeRunning = false
     @ObservationIgnored private var lastBatteryProbe = Date.distantPast
     @ObservationIgnored private var batteryProbeInterval: TimeInterval = 60
-    /// Versão LMP de cada fone, lida do log na hora em que ele conecta. Só na memória.
+    /// Versão LMP de cada fone, lida do log da conexão. Por endereço, só na memória.
     @ObservationIgnored private var remoteVersions: [String: UInt8] = [:]
+    /// A mesma versão guardada por modelo (fabricante + produto), que não identifica o aparelho.
+    @ObservationIgnored private var modelVersions: [String: Int] =
+        UserDefaults.standard.dictionary(forKey: "bluetoothVersionByModel") as? [String: Int] ?? [:]
+    @ObservationIgnored private var didScanVersions = false
     /// Fones de áudio conectados na última atualização (nil antes da primeira),
     /// usado para detectar conexões e desconexões.
     @ObservationIgnored private var lastConnectedAudio: Set<String>?
@@ -157,7 +161,9 @@ final class BluetoothStore {
                 (device.powerMode, device.sniffIntervalMs) = PrivateBT.powerMode(of: bt)
                 device.codecID = PrivateBT.codecID(of: bt)
                 device.connectionHandle = PrivateBT.u16(bt, "getConnectionHandle")
-                device.remoteLMPVersion = remoteVersions[id] ?? PrivateBT.remoteLMPVersion(of: bt)
+                device.remoteLMPVersion = remoteVersions[id]
+                    ?? Self.versionModelKey(prof).flatMap { modelVersions[$0] }.map { UInt8(clamping: $0) }
+                    ?? PrivateBT.remoteLMPVersion(of: bt)
 
                 switch bt.getLinkType() {
                 case 0: device.linkType = L("SCO (voz)")
@@ -204,7 +210,9 @@ final class BluetoothStore {
             for id in newlyConnected {
                 if let d = result.first(where: { $0.id == id }) { onConnectionChange?(d, true) }
             }
-            if newlyConnected.count == 1, let id = newlyConnected.first { readVersionAfterConnect(id: id) }
+            if newlyConnected.contains(where: { id in result.first { $0.id == id }?.remoteLMPVersion == nil }) {
+                scanVersions(window: "40s", delay: 2)
+            }
             for id in before.subtracting(connectedIDs) {
                 let d = result.first(where: { $0.id == id }) ?? previousDevices.first(where: { $0.id == id })
                 if let d { onConnectionChange?(d, false) }
@@ -218,20 +226,29 @@ final class BluetoothStore {
 
     // MARK: Versão do Bluetooth do fone
 
-    /// Logo depois que um fone conecta, o bluetoothd registra a versão dele. Só associa
-    /// quando um único fone conectou: com dois ao mesmo tempo não dá para saber qual é qual.
-    private func readVersionAfterConnect(id: String) {
-        Task.detached(priority: .utility) { [weak self] in
-            try? await Task.sleep(for: .seconds(2))
-            let versions = SystemProbe.recentRemoteVersions(seconds: 12)
-            await self?.applyRemoteVersion(id: id, version: versions.last)
+    /// Lê no log do bluetoothd a versão dos fones que conectaram dentro de `window`.
+    private func scanVersions(window: String, delay: Double = 0) {
+        Task.detached(priority: .background) { [weak self] in
+            if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
+            let found = SystemProbe.remoteVersions(window: window)
+            await self?.applyRemoteVersions(found)
         }
     }
 
-    private func applyRemoteVersion(id: String, version: UInt8?) {
-        guard let version, devices.contains(where: { $0.id == id && $0.isConnected }) else { return }
-        remoteVersions[id] = version
+    private func applyRemoteVersions(_ found: [String: UInt8]) {
+        guard !found.isEmpty else { return }
+        remoteVersions.merge(found) { _, new in new }
+        for (id, lmp) in found {
+            if let key = Self.versionModelKey(profilerDevices[id]) { modelVersions[key] = Int(lmp) }
+        }
+        UserDefaults.standard.set(modelVersions, forKey: "bluetoothVersionByModel")
         refreshFast()
+    }
+
+    /// Ex.: "0x05d6:0x000a". Sem fabricante e produto, não guarda.
+    private static func versionModelKey(_ prof: ProfilerDevice?) -> String? {
+        guard let vid = prof?.vendorID, let pid = prof?.productID else { return nil }
+        return (vid + ":" + pid).lowercased()
     }
 
     // MARK: Bateria por processo auxiliar
@@ -301,6 +318,11 @@ final class BluetoothStore {
             controller = c
         }
         profilerDevices.merge(result.devices) { _, new in new }
+        if !didScanVersions {
+            // Uma vez por abertura: fones conectados antes do app abrir (até 3 h atrás).
+            didScanVersions = true
+            if connectedAudio.contains(where: { $0.remoteLMPVersion == nil }) { scanVersions(window: "3h") }
+        }
         for link in result.links {
             links[link.deviceName.normalizedName] = link
         }
