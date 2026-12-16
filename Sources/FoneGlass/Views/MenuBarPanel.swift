@@ -25,6 +25,19 @@ struct MenuBarPanel: View {
                 }
             }
 
+            if Updater.shared.updateAvailable, let latest = Updater.shared.latest {
+                Button {
+                    AppSettings.shared.settingsTab = .updates
+                    openSettings()
+                    NSApp.activate()
+                } label: {
+                    Label(L("Versão %@ disponível", latest.version), systemImage: "arrow.down.circle.fill")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glassProminent)
+                .tint(.orange)
+            }
+
             HStack {
                 Button(L("Abrir BTPhone Info")) {
                     openWindow(id: "main")

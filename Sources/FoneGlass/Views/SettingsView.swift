@@ -17,6 +17,11 @@ struct SettingsView: View {
                 }
                 .frame(height: 820)
             }
+            Tab(L("Atualizações"), systemImage: "arrow.down.circle", value: AppSettings.SettingsTab.updates) {
+                page { UpdatesSettingsPage() }
+                    .frame(height: Updater.shared.updateAvailable ? 720 : 470)
+            }
+            .badge(Updater.shared.updateAvailable ? 1 : 0)
             Tab(L("Sobre"), systemImage: "heart.circle", value: AppSettings.SettingsTab.about) {
                 page { AboutView() }
                     .frame(height: 800)

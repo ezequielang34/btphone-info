@@ -43,6 +43,7 @@ struct FoneGlassApp: App {
         MenuWindowStyler.install()
         DockController.install()
         _ = EqualizerStore.shared   // religa o equalizador se ele estava ligado
+        _ = Updater.shared          // procura versões novas no GitHub, se estiver ligado
         #if DEBUG
         if let i = CommandLine.arguments.firstIndex(of: "--import-eq"), i + 1 < CommandLine.arguments.count {
             // Diagnóstico: importa um ParametricEQ.txt pelo caminho, sem abrir o seletor de arquivos.

@@ -34,6 +34,7 @@ App nativo para macOS 26+ (SwiftUI + Liquid Glass) que mostra informações que 
 | Ruído | Cancelamento / Transparência / Adaptativo (e Desligado, se ativado nos ajustes dos AirPods) | Menu de Som da Central de Controle, via Acessibilidade; modo atual lido do log do `bluetoothd` |
 | Técnico | Firmware, IDs de fabricante e produto, números de série, perfis, chip e firmware do Bluetooth do Mac | `system_profiler` |
 | Equalizador | Equalizador paramétrico de 15 bandas (pico, prateleira de graves e de agudos; frequência, ganho e Q por banda) para todo o som do Mac, com curva arrastável, 11 pré-definições, pré-amplificação, perfis salvos e importação de arquivos ParametricEQ do [AutoEq](https://autoeq.app) | *Process tap* do Core Audio (macOS 14.2+) |
+| Atualizações | Consulta as releases do projeto no GitHub ao abrir e a cada 6 horas; quando há versão nova, oferece baixar agora ou depois e instala sozinho, depois de conferir o SHA-256 e a assinatura do arquivo | API de Releases do GitHub |
 
 Também tem um ícone na barra de menus com bateria, modo de ruído e volume. Fechar a janela mantém o app rodando ali, fora do Dock; para encerrar, use **Sair** nesse painel.
 
@@ -58,7 +59,7 @@ defaults delete app.foneglass.FoneGlass
 
 ## Privacidade
 
-- Nada sai do seu Mac: o app não faz conexões de rede. Os únicos links que ele abre, no seu navegador, são os botões de PayPal e GitHub da aba Sobre e o botão do autoeq.app na aba Equalizador.
+- Nenhum dado seu sai do Mac. O único acesso à rede é a busca por atualizações, que lê a release mais nova do projeto em `api.github.com` (e, se você mandar instalar, baixa o zip dela do GitHub); dá para desligar em **Ajustes › Atualizações**. Os únicos links que ele abre, no seu navegador, são os botões de PayPal e GitHub da aba Sobre e o botão do autoeq.app na aba Equalizador.
 - O equalizador só passa o som do Mac pelos filtros, na memória, e devolve direto para a saída atual; nada é gravado nem salvo.
 - Endereços Bluetooth e números de série só aparecem na tela e nunca são gravados em disco.
 - O app salva só os ajustes e o último modo de ruído visto para cada **modelo** de fone (por exemplo, AirPods Pro), não para cada aparelho.
@@ -95,6 +96,7 @@ open "build/BTPhone Info.app" --args --test-popup AirPods  # mostra o aviso de c
 
 ## Mudanças
 
+- **1.1 (build 5):** equalizador paramétrico de 15 bandas com importação do AutoEq, versão do Bluetooth do fone no card de Áudio, bateria mais estável e atualização automática (Ajustes › Atualizações). A versão 1.0 não tem o atualizador, então instale a 1.1 manualmente uma vez.
 - **1.0 (build 4):** fechar a janela mantém o app na barra de menus, fora do Dock.
 - **1.0 (build 3):** fones conectados mas sem tocar não mostram mais leituras zeradas (0 kbps, 0 dBm "Excelente") como se fossem reais.
 - **1.0 (build 2):** primeira versão.

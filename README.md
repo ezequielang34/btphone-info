@@ -34,6 +34,7 @@ A native app for macOS 26+ (SwiftUI + Liquid Glass) that shows the information m
 | Noise control | Noise Cancellation / Transparency / Adaptive (and Off, if enabled in the AirPods settings) | Control Center Sound menu, through Accessibility; current mode read from the `bluetoothd` log |
 | Technical | Firmware, vendor and product IDs, serial numbers, profiles, the Mac's Bluetooth chip and firmware | `system_profiler` |
 | Equalizer | 15-band parametric EQ (peak, low shelf, high shelf; frequency, gain and Q per band) for all Mac audio, with a draggable response curve, 11 presets, preamp, saved profiles and import of [AutoEq](https://autoeq.app) ParametricEQ files | Core Audio process tap (macOS 14.2+) |
+| Updates | Checks the project's GitHub releases when the app opens and every 6 hours; when there's a new version it offers to download it now or later, and installs it by itself after checking the file's SHA-256 and signature | GitHub Releases API |
 
 There is also a menu bar icon with battery, noise mode and volume. Closing the window keeps the app running there, out of the Dock; use **Quit** in that panel to exit.
 
@@ -58,7 +59,7 @@ defaults delete app.foneglass.FoneGlass
 
 ## Privacy
 
-- Nothing leaves your Mac: the app makes no network connections. The only links it opens, in your browser, are the PayPal and GitHub buttons in the About tab and the autoeq.app button in the Equalizer tab.
+- Nothing about you leaves your Mac. The only network access is the update check, which reads the project's latest release from `api.github.com` (and, if you choose to install, downloads its zip from GitHub); it can be turned off in **Settings › Updates**. The only links it opens, in your browser, are the PayPal and GitHub buttons in the About tab and the autoeq.app button in the Equalizer tab.
 - The equalizer only passes the Mac's audio through its filters in memory and sends it straight back to the current output; nothing is recorded or saved.
 - Bluetooth addresses and serial numbers are only shown on screen and never saved to disk.
 - The app saves only its settings and the last noise mode seen for each headphone **model** (for example, AirPods Pro), not for each device.
@@ -95,6 +96,7 @@ open "build/BTPhone Info.app" --args --test-popup AirPods  # shows the connect a
 
 ## Changes
 
+- **1.1 (build 5):** 15-band parametric equalizer with AutoEq import, the headphones' Bluetooth version in the Audio card, steadier battery readings, and automatic updates (Settings › Updates). Version 1.0 has no updater, so install 1.1 by hand once.
 - **1.0 (build 4):** closing the window keeps the app in the menu bar, out of the Dock.
 - **1.0 (build 3):** headphones that are connected but not playing no longer show zeroed readings (0 kbps, 0 dBm "Excellent") as if they were real.
 - **1.0 (build 2):** first release.

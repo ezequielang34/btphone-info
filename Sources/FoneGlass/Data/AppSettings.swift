@@ -26,7 +26,7 @@ final class AppSettings {
         }
     }
 
-    enum SettingsTab: Hashable { case settings, about }
+    enum SettingsTab: Hashable { case settings, updates, about }
     enum MainTab: Hashable { case devices, equalizer }
     /// Aba da janela principal (não é salva: o app sempre abre em Fones).
     var mainTab: MainTab = .devices
