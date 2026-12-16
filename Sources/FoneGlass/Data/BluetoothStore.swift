@@ -46,6 +46,14 @@ final class BluetoothStore {
     @ObservationIgnored private var modelConfigs: [String: Int] =
         UserDefaults.standard.dictionary(forKey: "listeningConfigsByModel") as? [String: Int] ?? [:]
     @ObservationIgnored private var didLongProbe = false
+    /// Última bateria lida de cada aparelho, para não sumir quando o IOBluetooth
+    /// perde o valor. Só na memória, como o resto do que usa o endereço.
+    @ObservationIgnored private var lastBattery: [String: BatteryInfo] = [:]
+    /// Bateria lida pelo processo auxiliar (`BatteryProbe`) e quando.
+    @ObservationIgnored private var probedBattery: [String: (BatteryInfo, Date)] = [:]
+    @ObservationIgnored private var batteryProbeRunning = false
+    @ObservationIgnored private var lastBatteryProbe = Date.distantPast
+    @ObservationIgnored private var batteryProbeInterval: TimeInterval = 60
     /// Fones de áudio conectados na última atualização (nil antes da primeira),
     /// usado para detectar conexões e desconexões.
     @ObservationIgnored private var lastConnectedAudio: Set<String>?
@@ -92,6 +100,7 @@ final class BluetoothStore {
         let paired = (IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice]) ?? []
         var result: [HeadphoneDevice] = []
         var newHandles: [String: IOBluetoothDevice] = [:]
+        var needsBatteryProbe = false
 
         for bt in paired {
             guard let rawAddress = bt.addressString else { continue }
@@ -119,8 +128,16 @@ final class BluetoothStore {
                 lastAccess: bt.recentAccessDate(), profiler: prof, audio: nil, link: nil)
 
             if connected {
-                let live = PrivateBT.battery(of: bt)
-                device.battery = live.merged(with: prof?.battery)
+                var live = PrivateBT.battery(of: bt)
+                if live.isEmpty {
+                    if let (probed, when) = probedBattery[id], Date().timeIntervalSince(when) < 90 {
+                        live = probed
+                    } else if kind.isAudio {
+                        needsBatteryProbe = true
+                    }
+                }
+                if !live.isEmpty { lastBattery[id] = live.merged(with: lastBattery[id]) }
+                device.battery = live.merged(with: prof?.battery).merged(with: lastBattery[id])
                 device.batteryIsLive = !live.isEmpty
 
                 let raw = Int(bt.rawRSSI())
@@ -173,6 +190,7 @@ final class BluetoothStore {
         }
 
         handles = newHandles
+        if needsBatteryProbe { runBatteryProbe() }
         let previousDevices = devices
         if result != devices { devices = result }
 
@@ -190,6 +208,27 @@ final class BluetoothStore {
         if selectedID == nil || !devices.contains(where: { $0.id == selectedID }) {
             selectedID = (connectedAudio.first ?? audioDevices.first ?? devices.first)?.id
         }
+    }
+
+    // MARK: Bateria por processo auxiliar
+
+    private func runBatteryProbe() {
+        guard !batteryProbeRunning, Date().timeIntervalSince(lastBatteryProbe) >= batteryProbeInterval else { return }
+        batteryProbeRunning = true
+        lastBatteryProbe = Date()
+        Task.detached(priority: .utility) { [weak self] in
+            let result = BatteryProbe.read()
+            await self?.applyBatteryProbe(result)
+        }
+    }
+
+    private func applyBatteryProbe(_ result: [String: BatteryInfo]) {
+        batteryProbeRunning = false
+        let now = Date()
+        for (id, battery) in result where !battery.isEmpty { probedBattery[id] = (battery, now) }
+        // Fones que nunca informam bateria não devem abrir um processo por minuto.
+        batteryProbeInterval = result.values.contains { !$0.isEmpty } ? 60 : 300
+        refreshFast()
     }
 
     // MARK: Memória do modo de ruído (por modelo, sem endereço)

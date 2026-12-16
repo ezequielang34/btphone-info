@@ -10,6 +10,7 @@ struct FoneGlassApp: App {
     private let popup: ConnectionPopupController
 
     init() {
+        BatteryProbe.runIfRequested()
         #if DEBUG
         // Modos de diagnóstico: só existem na compilação de desenvolvimento.
         if let i = CommandLine.arguments.firstIndex(of: "--test-mode"), i + 1 < CommandLine.arguments.count,
