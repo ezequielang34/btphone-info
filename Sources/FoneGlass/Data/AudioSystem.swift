@@ -155,10 +155,79 @@ enum AudioSystem {
         return (v ?? 0) != 0
     }
 
+    // MARK: Fones com fio (P2 e USB)
+
+    private static let terminalHeadphones: UInt32 = 0x68647068   // 'hdph'
+    private static let terminalHeadsetMic: UInt32 = 0x686D6963   // 'hmic'
+    private static let sourceHeadphones: UInt32 = 0x6864706E     // 'hdpn'
+
+    private static func transport(_ id: AudioDeviceID) -> UInt32? {
+        get(id, address(kAudioDevicePropertyTransportType), UInt32(0))
+    }
+
+    private static func terminal(_ id: AudioDeviceID, output: Bool) -> UInt32? {
+        streams(id, output: output).first.flatMap { get($0, address(kAudioStreamPropertyTerminalType), UInt32(0)) }
+    }
+
+    /// Fones ligados no P2 (saída de fone do Mac) ou no USB.
+    ///
+    /// Interfaces de áudio, monitores HDMI e alto-falantes ficam de fora: só entra
+    /// a saída que se declara fone (terminal "hdph", 0x302 ou 0x402 do padrão USB),
+    /// a saída interna com a fonte "fones de ouvido" ou um USB com nome de fone.
+    static func wiredHeadphones() -> [WiredHeadphone] {
+        let all = deviceIDs()
+        var result: [WiredHeadphone] = []
+        for id in all where !streams(id, output: true).isEmpty {
+            guard let t = transport(id), t == kAudioDeviceTransportTypeBuiltIn || t == kAudioDeviceTransportTypeUSB
+            else { continue }
+            let uid = string(id, kAudioDevicePropertyDeviceUID) ?? "\(id)"
+            let name = string(id, kAudioObjectPropertyName) ?? ""
+            let term = terminal(id, output: true)
+            let headphoneTerminal = term == terminalHeadphones || term == 0x302 || term == 0x402
+
+            if t == kAudioDeviceTransportTypeBuiltIn {
+                let source: UInt32? = get(id, address(kAudioDevicePropertyDataSource, kAudioDevicePropertyScopeOutput), 0)
+                let jack: UInt32? = get(id, address(kAudioDevicePropertyJackIsConnected, kAudioDevicePropertyScopeOutput), 0)
+                guard headphoneTerminal || source == sourceHeadphones || uid.localizedCaseInsensitiveContains("headphone"),
+                      jack != 0 else { continue }
+                // No Intel a mesma saída serve aos alto-falantes e ao fone; aí o nome é genérico.
+                let generic = !(name.localizedCaseInsensitiveContains("fone") || name.localizedCaseInsensitiveContains("headphone")
+                                || name.localizedCaseInsensitiveContains("auricular"))
+                let mic = all.first { other in
+                    other != id && transport(other) == kAudioDeviceTransportTypeBuiltIn && !streams(other, output: false).isEmpty
+                        && (terminal(other, output: false) == terminalHeadsetMic
+                            || (string(other, kAudioDevicePropertyDeviceUID) ?? "").localizedCaseInsensitiveContains("headphone"))
+                }
+                result.append(WiredHeadphone(uid: uid, name: generic ? L("Fone de ouvido com fio") : name,
+                                             manufacturer: string(id, kAudioObjectPropertyManufacturer),
+                                             connection: .jack, output: id, input: mic))
+            } else {
+                let words = ["headphone", "headset", "fone", "earphone", "earbud", "auricular", "3.5mm", "3,5 mm"]
+                guard headphoneTerminal || words.contains(where: { name.localizedCaseInsensitiveContains($0) }) else { continue }
+                // O microfone do mesmo fone USB vem como outro dispositivo, com o mesmo nome e UID parecido.
+                let base = uid.split(separator: ":").dropLast().joined(separator: ":")
+                let mic = all.first { other in
+                    guard other != id, transport(other) == kAudioDeviceTransportTypeUSB,
+                          !streams(other, output: false).isEmpty else { return false }
+                    let otherUID = string(other, kAudioDevicePropertyDeviceUID) ?? ""
+                    return (!base.isEmpty && otherUID.hasPrefix(base)) || string(other, kAudioObjectPropertyName) == name
+                }
+                result.append(WiredHeadphone(uid: uid, name: name.isEmpty ? L("Fone USB") : name,
+                                             manufacturer: string(id, kAudioObjectPropertyManufacturer),
+                                             connection: .usb, output: id, input: mic))
+            }
+        }
+        return result
+    }
+
     // MARK: Resumo
 
     static func routeInfo(forAddress normalizedAddress: String, name: String) -> AudioRouteInfo? {
         let (out, inp) = endpoints(forAddress: normalizedAddress, name: name)
+        return routeInfo(output: out, input: inp)
+    }
+
+    static func routeInfo(output out: AudioDeviceID?, input inp: AudioDeviceID?) -> AudioRouteInfo? {
         guard out != nil || inp != nil else { return nil }
         var info = AudioRouteInfo(outputID: out, inputID: inp)
         if let out {

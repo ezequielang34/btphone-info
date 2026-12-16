@@ -144,7 +144,9 @@ private struct ConnectionPopupView: View {
                 HStack(spacing: 6) {
                     Image(systemName: model.connected ? "checkmark.circle.fill" : "xmark.circle.fill")
                         .foregroundStyle(model.connected ? .green : .secondary)
-                    Text(model.connected ? L("Conectado") : L("Desconectado"))
+                    Text(model.connected
+                         ? (device.isWired ? L("Conectado por %@", device.connection.label) : L("Conectado"))
+                         : L("Desconectado"))
                         .foregroundStyle(.secondary)
                 }
                 .font(.callout.weight(.medium))

@@ -10,7 +10,14 @@ struct DeviceDetailView: View {
         ScrollView {
             VStack(spacing: 18) {
                 HeroCard(device: device)
-                if device.isConnected || !device.battery.isEmpty {
+                if device.isWired {
+                    // Fone com fio: só áudio e volume; nada de bateria, ruído, sinal ou Bluetooth.
+                    LazyVGrid(columns: columns, alignment: .leading, spacing: 18) {
+                        WiredAudioCard(device: device)
+                        ControlsCard(device: device)
+                    }
+                    WiredDetailsCard(device: device)
+                } else if device.isConnected || !device.battery.isEmpty {
                     LazyVGrid(columns: columns, alignment: .leading, spacing: 18) {
                         BatteryCard(device: device)
                         if device.kind.isAudio && device.isConnected {
@@ -22,7 +29,7 @@ struct DeviceDetailView: View {
                         }
                     }
                 }
-                DetailsCard(device: device)
+                if !device.isWired { DetailsCard(device: device) }
             }
             .padding(24)
             .frame(maxWidth: 1100)
@@ -64,6 +71,9 @@ struct HeroCard: View {
 
                 GlassEffectContainer(spacing: 8) {
                     HStack(spacing: 8) {
+                        if device.isWired {
+                            Chip(text: device.connection.label, symbol: device.connection.symbol, tint: device.kind.accent)
+                        }
                         if let codec = device.displayCodec {
                             Chip(text: codec, symbol: "waveform", tint: device.kind.accent)
                         }
@@ -90,12 +100,14 @@ struct HeroCard: View {
                             .buttonStyle(.glassProminent)
                             .tint(device.kind.accent)
                         }
-                        Button {
-                            store.disconnect(device.id)
-                        } label: {
-                            Label(L("Desconectar"), systemImage: "xmark")
+                        if !device.isWired {
+                            Button {
+                                store.disconnect(device.id)
+                            } label: {
+                                Label(L("Desconectar"), systemImage: "xmark")
+                            }
+                            .buttonStyle(.glass)
                         }
-                        .buttonStyle(.glass)
                     } else {
                         Button {
                             store.connect(device.id)
@@ -123,7 +135,7 @@ struct HeroCard: View {
     private var statusLine: String {
         var parts = [device.kind.label]
         if device.isConnected {
-            parts.append(L("Conectado"))
+            parts.append(device.isWired ? L("Conectado por %@", device.connection.label) : L("Conectado"))
             if device.audio?.isDefaultOutput == true { parts.append(L("saída de áudio atual")) }
         } else {
             parts.append(L("Desconectado"))
@@ -300,6 +312,67 @@ struct AudioCard: View {
         guard let a, let bits = a.bitDepth, bits > 0 else { return "—" }
         let ch = a.channels.map { $0 == 1 ? L("mono") : $0 == 2 ? L("estéreo") : "\($0) ch" } ?? ""
         return "\(bits)-bit\(a.isFloat ? " float" : "") \(ch)"
+    }
+}
+
+// MARK: - Fones com fio
+
+struct WiredAudioCard: View {
+    let device: HeadphoneDevice
+
+    var body: some View {
+        GlassCard(title: L("Áudio"), symbol: "waveform", tint: .pink) {
+            let a = device.audio
+            StatTile(label: L("Conexão"), value: device.connection.label, emphasis: true)
+            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 14) {
+                GridRow {
+                    StatTile(label: L("Amostragem"), value: Fmt.kHz(a?.sampleRate), unit: "kHz")
+                    StatTile(label: L("Formato"), value: Self.formatText(a))
+                }
+                GridRow {
+                    StatTile(label: L("Latência de saída"), value: Fmt.ms(a?.latencyMs), unit: "ms")
+                    StatTile(label: L("Microfone"), value: a?.inputID != nil ? L("Sim") : L("Não"))
+                }
+                if a?.inputID != nil {
+                    GridRow {
+                        StatTile(label: L("Amostragem do microfone"), value: Fmt.kHz(a?.inputSampleRate), unit: "kHz")
+                        StatTile(label: L("Microfone em uso"), value: a?.micInUse == true ? L("Sim") : L("Não"))
+                    }
+                }
+            }
+            Label(a?.isPlaying == true ? L("Tocando agora") : L("Sem áudio tocando no momento"),
+                  systemImage: a?.isPlaying == true ? "play.circle.fill" : "pause.circle")
+                .font(.callout)
+                .foregroundStyle(a?.isPlaying == true ? .green : .secondary)
+        }
+    }
+
+    static func formatText(_ a: AudioRouteInfo?) -> String {
+        guard let a, let bits = a.bitDepth, bits > 0 else { return "—" }
+        let ch = a.channels.map { $0 == 1 ? L("mono") : $0 == 2 ? L("estéreo") : "\($0) ch" } ?? ""
+        return "\(bits)-bit\(a.isFloat ? " float" : "") \(ch)"
+    }
+}
+
+struct WiredDetailsCard: View {
+    let device: HeadphoneDevice
+
+    var body: some View {
+        GlassCard(title: L("Informações técnicas"), symbol: "info.circle", tint: .secondary) {
+            Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 7) {
+                InfoRow(label: L("Nome"), value: device.name)
+                InfoRow(label: L("Fabricante"), value: device.manufacturer)
+                InfoRow(label: L("Tipo"), value: device.kind.label)
+                InfoRow(label: L("Conexão"), value: device.connection.label)
+                InfoRow(label: L("Saída de áudio do Mac"), value: device.audio?.isDefaultOutput == true ? L("Sim") : L("Não"))
+            }
+            Text(device.connection == .jack
+                 ? L("Fones no P2 não mandam dados ao Mac: o macOS só sabe que há algo na saída de fone. Bateria, codec e sinal são coisas do Bluetooth.")
+                 : L("Fones USB aparecem para o macOS como uma placa de som. Bateria, codec e sinal são coisas do Bluetooth."))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 

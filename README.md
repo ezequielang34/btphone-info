@@ -34,6 +34,7 @@ A native app for macOS 26+ (SwiftUI + Liquid Glass) that shows the information m
 | Noise control | Noise Cancellation / Transparency / Adaptive (and Off, if enabled in the AirPods settings) | Control Center Sound menu, through Accessibility; current mode read from the `bluetoothd` log |
 | Technical | Firmware, vendor and product IDs, serial numbers, profiles, the Mac's Bluetooth chip and firmware | `system_profiler` |
 | Equalizer | 15-band parametric EQ (peak, low shelf, high shelf; frequency, gain and Q per band) for all Mac audio, with a draggable response curve, 11 presets, preamp, saved profiles and import of [AutoEq](https://autoeq.app) ParametricEQ files | Core Audio process tap (macOS 14.2+) |
+| Wired headphones | Headphones on the 3.5 mm jack or USB appear alongside the Bluetooth ones, with sample rate, format, latency, microphone, volume, balance and the connect/disconnect pop-up; Bluetooth-only details (battery, codec, signal) are hidden | CoreAudio (transport and terminal type) |
 | Updates | Checks the project's GitHub releases when the app opens and every 6 hours; when there's a new version it offers to download it now or later, and installs it by itself after checking the file's SHA-256 and signature | GitHub Releases API |
 
 There is also a menu bar icon with battery, noise mode and volume. Closing the window keeps the app running there, out of the Dock; use **Quit** in that panel to exit.
@@ -96,7 +97,7 @@ open "build/BTPhone Info.app" --args --test-popup AirPods  # shows the connect a
 
 ## Changes
 
-- **1.1 (build 5):** 15-band parametric equalizer with AutoEq import, the headphones' Bluetooth version in the Audio card, steadier battery readings, and automatic updates (Settings › Updates). Version 1.0 has no updater, so install 1.1 by hand once.
+- **1.1 (build 5):** wired headphones (3.5 mm jack and USB), 15-band parametric equalizer with AutoEq import, the headphones' Bluetooth version in the Audio card, steadier battery readings, and automatic updates (Settings › Updates). Version 1.0 has no updater, so install 1.1 by hand once.
 - **1.0 (build 4):** closing the window keeps the app in the menu bar, out of the Dock.
 - **1.0 (build 3):** headphones that are connected but not playing no longer show zeroed readings (0 kbps, 0 dBm "Excellent") as if they were real.
 - **1.0 (build 2):** first release.

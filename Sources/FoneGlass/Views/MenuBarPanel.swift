@@ -89,8 +89,10 @@ private struct MenuDeviceSection: View {
                             batteries
                         }
                     }
-                    Text([device.displayCodec, device.link?.bitrateKbps.map { "\($0) kbps" },
-                          device.rssi.map { "\($0) dBm" }].compactMap { $0 }.joined(separator: " · "))
+                    Text((device.isWired
+                          ? [device.connection.label, device.audio?.sampleRate.map { "\(Fmt.kHz($0)) kHz" }]
+                          : [device.displayCodec, device.link?.bitrateKbps.map { "\($0) kbps" },
+                             device.rssi.map { "\($0) dBm" }]).compactMap { $0 }.joined(separator: " · "))
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()

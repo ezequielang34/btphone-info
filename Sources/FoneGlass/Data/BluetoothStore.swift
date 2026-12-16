@@ -193,6 +193,11 @@ final class BluetoothStore {
             result.append(device)
         }
 
+        // Fones com fio (P2 e USB): só os dados de áudio, sem nada de Bluetooth.
+        for wired in AudioSystem.wiredHeadphones() where !result.contains(where: { $0.id == "wired-" + wired.uid }) {
+            result.append(.wired(wired))
+        }
+
         result.sort { a, b in
             if a.isConnected != b.isConnected { return a.isConnected }
             if a.kind.isAudio != b.kind.isAudio { return a.kind.isAudio }
@@ -210,7 +215,8 @@ final class BluetoothStore {
             for id in newlyConnected {
                 if let d = result.first(where: { $0.id == id }) { onConnectionChange?(d, true) }
             }
-            if newlyConnected.contains(where: { id in result.first { $0.id == id }?.remoteLMPVersion == nil }) {
+            if newlyConnected.contains(where: { id in
+                result.first { $0.id == id }.map { !$0.isWired && $0.remoteLMPVersion == nil } ?? false }) {
                 scanVersions(window: "40s", delay: 2)
             }
             for id in before.subtracting(connectedIDs) {

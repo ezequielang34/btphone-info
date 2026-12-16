@@ -259,6 +259,27 @@ struct HeadphoneDevice: Identifiable, Equatable {
     var link: LinkQuality?
     /// Versão LMP informada pelo próprio fone na conexão.
     var remoteLMPVersion: UInt8? = nil
+    /// Bluetooth, ou fone com fio no P2 ou no USB (esses não têm dados de Bluetooth).
+    var connection: AudioConnection = .bluetooth
+    /// Fabricante informado pelo Core Audio (fones com fio).
+    var manufacturer: String? = nil
+
+    var isWired: Bool { connection != .bluetooth }
+
+    /// Fone com fio, montado a partir do dispositivo de áudio do Core Audio.
+    static func wired(_ w: WiredHeadphone) -> HeadphoneDevice {
+        HeadphoneDevice(
+            id: "wired-" + w.uid, name: w.name, address: "",
+            isConnected: true, isPaired: false, kind: w.input != nil ? .headset : .headphones,
+            classMajor: 0, classMinor: 0, classOfDevice: 0,
+            rssi: nil, battery: BatteryInfo(), batteryIsLive: false,
+            listeningMode: nil, availableModes: [],
+            primaryInEar: nil, secondaryInEar: nil,
+            linkType: nil, encryption: nil, powerMode: nil, sniffIntervalMs: nil,
+            connectionHandle: nil, codecID: nil, lastAccess: nil, profiler: nil,
+            audio: AudioSystem.routeInfo(output: w.output, input: w.input), link: nil,
+            connection: w.connection, manufacturer: w.manufacturer)
+    }
 
     /// Ex.: "6.0". Versões que a tabela ainda não conhece aparecem como "LMP n".
     var bluetoothVersion: String? {
@@ -282,6 +303,37 @@ struct HeadphoneDevice: Identifiable, Equatable {
         if v.contains("(") { return v }
         return known[key].map { "\(v) (\($0))" } ?? v
     }
+}
+
+/// Como o fone está ligado ao Mac.
+enum AudioConnection: Equatable, Sendable {
+    case bluetooth, jack, usb
+
+    var label: String {
+        switch self {
+        case .bluetooth: "Bluetooth"
+        case .jack: L("P2 (3,5 mm)")
+        case .usb: "USB"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .bluetooth: "dot.radiowaves.left.and.right"
+        case .jack: "cable.connector.horizontal"
+        case .usb: "cable.connector"
+        }
+    }
+}
+
+/// Fone com fio encontrado no Core Audio.
+struct WiredHeadphone: Equatable, Sendable {
+    var uid: String
+    var name: String
+    var manufacturer: String?
+    var connection: AudioConnection
+    var output: AudioDeviceID
+    var input: AudioDeviceID?
 }
 
 // MARK: - Utilidades

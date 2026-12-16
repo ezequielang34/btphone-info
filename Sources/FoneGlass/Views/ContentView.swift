@@ -15,7 +15,7 @@ struct ContentView: View {
                 AmbientBackground(accent: store.selected?.kind.accent ?? .indigo)
                 if settings.mainTab == .equalizer {
                     EqualizerView()
-                } else if !store.bluetoothOn {
+                } else if !store.bluetoothOn && store.selected?.isWired != true {
                     EmptyStateView(symbol: "bluetooth.slash", title: L("Bluetooth desligado"),
                                    text: L("Ligue o Bluetooth para ver seus fones."))
                 } else if let device = store.selected {
@@ -149,6 +149,7 @@ struct SidebarRow: View {
 
     private var subtitle: String {
         guard device.isConnected else { return L("Desconectado") }
+        if device.isWired { return L("Conectado · %@", device.connection.label) }
         if let codec = device.displayCodec { return L("Conectado · %@", codec) }
         return L("Conectado")
     }
