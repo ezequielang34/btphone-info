@@ -30,7 +30,7 @@ struct VersionNotes: Identifiable, Sendable {
 
 enum ReleaseNotes {
     static let all: [VersionNotes] = [
-        VersionNotes(version: "1.1", build: "5", items: [
+        VersionNotes(version: "1.1", build: "6", items: [
             .init(kind: .new,
                   pt: "Aba Equalizador: equalizador paramétrico de 30 bandas (1/3 de oitava) para todo o som do Mac, com curva arrastável, 11 pré-definições, pré-amplificação e perfis salvos.",
                   en: "Equalizer tab: a 30-band parametric equalizer (1/3 octave) for all Mac audio, with a draggable curve, 11 presets, preamp and saved profiles.",
@@ -87,6 +87,10 @@ enum ReleaseNotes {
                   pt: "A bateria continua mostrando a última leitura enquanto o fone está conectado, em vez de sumir.",
                   en: "Battery keeps showing the last reading while the headphones are connected instead of disappearing.",
                   es: "La batería sigue mostrando la última lectura mientras los auriculares están conectados, en lugar de desaparecer."),
+            .init(kind: .fixed,
+                  pt: "A troca do modo de ruído funciona mesmo sem o ícone de Som na barra de menus (passa pela Central de Controle).",
+                  en: "Switching the noise mode works even without the Sound icon in the menu bar (it goes through Control Center).",
+                  es: "El cambio de modo de ruido funciona aunque el icono de Sonido no esté en la barra de menús (pasa por el Centro de control)."),
             .init(kind: .fixed,
                   pt: "A porcentagem da bateria aparecia e sumia em fones como o Händz Beatz.",
                   en: "Battery percentage came and went on headphones like the Händz Beatz.",
