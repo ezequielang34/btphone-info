@@ -150,10 +150,21 @@ private struct EQProfileCard: View {
                 Link(destination: URL(string: "https://autoeq.app")!) {
                     Label(L("Abrir autoeq.app"), systemImage: "safari")
                 }
-                .help(L("Procure o seu fone, escolha “Parametric EQ” e baixe o arquivo."))
+                .help(L("Procure o seu fone, escolha “EqualizerAPO ParametricEq” e baixe o arquivo."))
                 Spacer()
             }
             .buttonStyle(.glass)
+
+            // Opção do site em inglês, como aparece lá.
+            Label {
+                let note = L("No autoeq.app, procure o seu fone e, em “Select equalizer app”, escolha **EqualizerAPO ParametricEq**. Depois baixe o arquivo e importe aqui.")
+                Text((try? AttributedString(markdown: note)) ?? AttributedString(note))
+            } icon: {
+                Image(systemName: "info.circle.fill").foregroundStyle(.blue)
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
 
             HStack(spacing: 12) {
                 Text(L("Pré-amplificação"))
