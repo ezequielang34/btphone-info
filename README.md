@@ -4,6 +4,21 @@
 
 A native app for macOS 26+ (SwiftUI + Liquid Glass) that shows the information macOS hides about your Bluetooth headphones and lets you control them.
 
+<p align="center">
+  <img src="docs/screenshots/main-en.png" width="820" alt="BTPhone Info main window">
+</p>
+
+<table align="center">
+  <tr>
+    <td align="center"><img src="docs/screenshots/panel-en.png" width="330"><br><sub>Menu bar panel</sub></td>
+    <td align="center"><img src="docs/screenshots/popup-en.png" width="330"><br><sub>Connection pop-up</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/settings-en.png" width="330"><br><sub>Settings</sub></td>
+    <td align="center"><img src="docs/screenshots/about-en.png" width="330"><br><sub>About and donations</sub></td>
+  </tr>
+</table>
+
 ## What it shows
 
 | Area | Data | Source |

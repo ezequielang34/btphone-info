@@ -4,6 +4,21 @@
 
 App nativo para macOS 26+ (SwiftUI + Liquid Glass) que mostra informações que o macOS esconde sobre fones Bluetooth e permite controlá-los.
 
+<p align="center">
+  <img src="docs/screenshots/main-pt.png" width="820" alt="Janela principal do BTPhone Info">
+</p>
+
+<table align="center">
+  <tr>
+    <td align="center"><img src="docs/screenshots/panel-pt.png" width="330"><br><sub>Painel da barra de menus</sub></td>
+    <td align="center"><img src="docs/screenshots/popup-pt.png" width="330"><br><sub>Aviso de conexão</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/settings-pt.png" width="330"><br><sub>Ajustes</sub></td>
+    <td align="center"><img src="docs/screenshots/about-pt.png" width="330"><br><sub>Sobre e doações</sub></td>
+  </tr>
+</table>
+
 ## O que mostra
 
 | Área | Dados | Origem |
