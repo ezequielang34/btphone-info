@@ -1,54 +1,56 @@
 # BTPhone Info
 
-App nativo para macOS 26+ (SwiftUI + Liquid Glass) que mostra informações que o macOS esconde sobre fones Bluetooth e permite controlá-los.
+🇺🇸 **English** · 🇧🇷 [Português](README.pt-BR.md)
 
-## O que mostra
+A native app for macOS 26+ (SwiftUI + Liquid Glass) that shows the information macOS hides about your Bluetooth headphones and lets you control them.
 
-| Área | Dados | Origem |
+## What it shows
+
+| Area | Data | Source |
 |---|---|---|
-| Bateria | Fone, esquerdo/direito/estojo (AirPods), último valor conhecido quando desconectado | IOBluetooth (privado), `system_profiler` |
-| Áudio | Codec real (AAC-LC, SBC, aptX…), bitrate real em kbps, amostragem, formato, perfil A2DP/HFP, latência de saída, buffer de jitter | log do `bluetoothd` (AuLQ), CoreAudio |
-| Conexão | RSSI, SNR, piso de ruído, taxa de retransmissão, banda, modo de energia (Ativo/Sniff) | IOBluetooth, log do `bluetoothd` |
-| Controles | Volume, mudo, balanço E/D, usar como saída, conectar/desconectar, liberar microfone (sai do HFP) | CoreAudio, IOBluetooth |
-| Ajustes (⌘,) | Idioma (português, inglês ou espanhol); modo claro, escuro ou automático; transparência do vidro da janela, do painel e do pop-up; iniciar com o sistema; ligar ou desligar o aviso de conexão | `NSApp.appearance`, `SMAppService.mainApp` |
-| Aviso de conexão | Pop-up de Liquid Glass no alto da tela, com bateria, ao conectar ou desconectar um fone | Notificações de conexão do IOBluetooth |
-| Ruído | Cancelamento / Transparência / Adaptativo (e Desligado, se ativado nos ajustes dos AirPods) | Menu de Som da Central de Controle, via Acessibilidade; modo atual lido do log do `bluetoothd` |
-| Técnico | Firmware, IDs de fabricante e produto, números de série, perfis, chip e firmware do Bluetooth do Mac | `system_profiler` |
+| Battery | Headphones, left/right/case (AirPods), last known value when disconnected | IOBluetooth (private), `system_profiler` |
+| Audio | Actual codec (AAC-LC, SBC, aptX…), actual bitrate in kbps, sample rate, format, A2DP/HFP profile, output latency, jitter buffer | `bluetoothd` log (AuLQ), CoreAudio |
+| Connection | RSSI, SNR, noise floor, retransmission rate, band, power mode (Active/Sniff) | IOBluetooth, `bluetoothd` log |
+| Controls | Volume, mute, L/R balance, use as output, connect/disconnect, release the microphone (leaves HFP) | CoreAudio, IOBluetooth |
+| Settings (⌘,) | Language (Portuguese, English or Spanish); light, dark or automatic mode; glass transparency for the window, panel and pop-up; open at login; turn the connection alert on or off | `NSApp.appearance`, `SMAppService.mainApp` |
+| Connection alert | Liquid Glass pop-up at the top of the screen, with battery levels, when headphones connect or disconnect | IOBluetooth connection notifications |
+| Noise control | Noise Cancellation / Transparency / Adaptive (and Off, if enabled in the AirPods settings) | Control Center Sound menu, through Accessibility; current mode read from the `bluetoothd` log |
+| Technical | Firmware, vendor and product IDs, serial numbers, profiles, the Mac's Bluetooth chip and firmware | `system_profiler` |
 
-Também tem um ícone na barra de menus com bateria, modo de ruído e volume.
+There is also a menu bar icon with battery, noise mode and volume.
 
-## Compilar
+## Build
 
-Precisa só das Command Line Tools (não precisa do Xcode):
+Only the Command Line Tools are needed (no Xcode):
 
 ```bash
 ./build.sh
 open "build/BTPhone Info.app"
 ```
 
-Na primeira abertura o macOS pede permissão de Bluetooth. Para trocar o modo de ruído, ative o BTPhone Info em Ajustes › Privacidade e Segurança › Acessibilidade.
+On first launch macOS asks for Bluetooth permission. To change the noise mode, turn on BTPhone Info in System Settings › Privacy & Security › Accessibility.
 
-Diagnóstico (se uma atualização do macOS mudar o menu de Som):
+Diagnostics (if a macOS update changes the Sound menu):
 
 ```bash
-open -W "build/BTPhone Info.app" --args --dump-cc     # grava ~/Library/Caches/btphone-ax.txt
-open -W "build/BTPhone Info.app" --args --test-mode 2 # 1 desligado, 2 cancelamento, 3 transparência, 4 adaptativo
-open "build/BTPhone Info.app" --args --test-popup   # mostra o aviso de conexão e de desconexão
+open -W "build/BTPhone Info.app" --args --dump-cc     # writes ~/Library/Caches/btphone-ax.txt
+open -W "build/BTPhone Info.app" --args --test-mode 2 # 1 off, 2 noise cancellation, 3 transparency, 4 adaptive
+open "build/BTPhone Info.app" --args --test-popup   # shows the connect and disconnect alerts
 ```
 
-## Limitações
+## Limitations
 
-- O cancelamento de ruído de fones Sony, Bose, JBL etc. usa protocolos proprietários; o macOS não tem como controlá-lo.
-- A API direta de modo de ruído (`CBController`) exige um entitlement exclusivo da Apple, por isso a troca passa pelo menu de Som, que precisa estar visível na barra de menus e pisca por um instante.
-- Codec e bitrate vêm do diagnóstico do `bluetoothd` e só aparecem enquanto há áudio tocando.
-- As propriedades privadas do IOBluetooth podem mudar em versões futuras do macOS; o app verifica cada uma antes de usar.
+- Noise cancellation on Sony, Bose, JBL and other headphones uses proprietary protocols; macOS has no way to control it.
+- The direct noise mode API (`CBController`) requires an Apple-only entitlement, so switching goes through the Sound menu, which must be visible in the menu bar and flashes for a moment.
+- Codec and bitrate come from `bluetoothd` diagnostics and only show up while audio is playing.
+- Private IOBluetooth properties may change in future macOS versions; the app checks each one before using it.
 
-## Apoie o projeto ☕
+## Support the project ☕
 
-O BTPhone Info é gratuito. Se ele te ajuda, [me pague um café pelo PayPal](https://www.paypal.com/donate/?business=ezequiel199912%40live.com) (ezequiel199912@live.com). Também dá para doar pela aba **Sobre** nos Ajustes do app.
+BTPhone Info is free. If it helps you, [buy me a coffee via PayPal](https://www.paypal.com/donate/?business=ezequiel199912%40live.com) (ezequiel199912@live.com). You can also donate from the **About** tab in the app's Settings.
 
-Encontrou um problema ou tem uma ideia? [Abra uma issue](https://github.com/ezequielang34/btphone-info/issues/new).
+Found a bug or have an idea? [Open an issue](https://github.com/ezequielang34/btphone-info/issues/new).
 
-## Licença
+## License
 
 [MIT](LICENSE) © Ezequiel
