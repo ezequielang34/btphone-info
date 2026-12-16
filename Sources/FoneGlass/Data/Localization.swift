@@ -217,6 +217,14 @@ private let translations: [String: (String, String)] = [
     "Nome": ("Name", "Nombre"),
     "Fones no P2 não mandam dados ao Mac: o macOS só sabe que há algo na saída de fone. Bateria, codec e sinal são coisas do Bluetooth.": ("Headphones on the 3.5 mm jack send no data to the Mac: macOS only knows something is plugged into the headphone output. Battery, codec and signal are Bluetooth things.", "Los auriculares en el jack de 3,5 mm no envían datos al Mac: macOS solo sabe que hay algo en la salida de auriculares. Batería, códec y señal son cosas del Bluetooth."),
     "Fones USB aparecem para o macOS como uma placa de som. Bateria, codec e sinal são coisas do Bluetooth.": ("USB headphones show up in macOS as a sound card. Battery, codec and signal are Bluetooth things.", "Los auriculares USB aparecen en macOS como una tarjeta de sonido. Batería, códec y señal son cosas del Bluetooth."),
+    // Taxa e formato
+    "O dispositivo não aceitou %@ kHz.": ("The device didn't accept %@ kHz.", "El dispositivo no aceptó %@ kHz."),
+    "O dispositivo não aceitou o formato %@.": ("The device didn't accept the %@ format.", "El dispositivo no aceptó el formato %@."),
+    "Taxa de amostragem": ("Sample rate", "Frecuencia de muestreo"),
+    "Este dispositivo só trabalha nesta taxa e neste formato.": ("This device only works at this rate and format.", "Este dispositivo solo funciona con esta frecuencia y este formato."),
+    "Nesta taxa, o dispositivo só oferece este formato.": ("At this rate, the device only offers this format.", "Con esta frecuencia, el dispositivo solo ofrece este formato."),
+    "No Bluetooth, a taxa e o formato vêm do codec que o fone negocia; o macOS não deixa escolher.": ("Over Bluetooth, the rate and format come from the codec the headphones negotiate; macOS doesn't let you choose.", "Por Bluetooth, la frecuencia y el formato vienen del códec que negocian los auriculares; macOS no permite elegirlos."),
+    "No Bluetooth, taxas de 32 kHz ou menos são do modo de chamada e não aparecem aqui.": ("Over Bluetooth, rates of 32 kHz or less belong to call mode and aren't shown here.", "Por Bluetooth, las frecuencias de 32 kHz o menos son del modo de llamada y no aparecen aquí."),
     // Atualizações
     "Novidades do BTPhone Info": ("What's New in BTPhone Info", "Novedades de BTPhone Info"),
     "Versão %@ (build %@)": ("Version %@ (build %@)", "Versión %@ (compilación %@)"),

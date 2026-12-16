@@ -34,6 +34,8 @@ final class SystemAudioEQ {
     @ObservationIgnored private var sampleRate = 48_000.0
     @ObservationIgnored private var listening = false
     @ObservationIgnored private var rebuildTask: Task<Void, Never>?
+    /// Avisa quando a taxa da saída muda (pelo BTPhone Info ou pela Configuração de Áudio e MIDI).
+    @ObservationIgnored private var rateListener: (device: AudioObjectID, block: AudioObjectPropertyListenerBlock)?
     @ObservationIgnored private let ioQueue = DispatchQueue(label: "app.foneglass.eq.io", qos: .userInteractive)
 
     init() {
@@ -130,6 +132,7 @@ final class SystemAudioEQ {
         err = AudioDeviceStart(newAggregate, newProc)
         guard err == noErr else { return fail(L("Não foi possível iniciar o equalizador"), err) }
         status = .running(output: outputName)
+        watchRate(of: output)
         #if DEBUG
         let info = "own=\(ownProcess) tap=\(newTap) agg=\(newAggregate) rate=\(sampleRate) perm=\(AudioCapturePermission.preflight())\n"
         try? info.write(toFile: NSHomeDirectory() + "/Library/Caches/btphone-eq.txt", atomically: true, encoding: .utf8)
@@ -150,6 +153,11 @@ final class SystemAudioEQ {
     }
 
     private func teardown() {
+        if let (device, block) = rateListener {
+            var address = Self.rateAddress
+            AudioObjectRemovePropertyListenerBlock(device, &address, .main, block)
+            rateListener = nil
+        }
         if aggregateID != kAudioObjectUnknown, let procID {
             AudioDeviceStop(aggregateID, procID)
             AudioDeviceDestroyIOProcID(aggregateID, procID)
@@ -174,15 +182,37 @@ final class SystemAudioEQ {
                                                  mScope: kAudioObjectPropertyScopeGlobal,
                                                  mElement: kAudioObjectPropertyElementMain)
         AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main) { [weak self] _, _ in
+            MainActor.assumeIsolated { self?.scheduleRebuild() }
+        }
+    }
+
+    private static var rateAddress: AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyNominalSampleRate,
+                                   mScope: kAudioObjectPropertyScopeGlobal,
+                                   mElement: kAudioObjectPropertyElementMain)
+    }
+
+    /// Os filtros são calculados para a taxa da saída; se ela mudar, remonta.
+    private func watchRate(of device: AudioObjectID) {
+        var address = Self.rateAddress
+        let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
             MainActor.assumeIsolated {
-                guard let self, self.wanted, self.status != .denied else { return }
-                self.rebuildTask?.cancel()
-                self.rebuildTask = Task { @MainActor [weak self] in
-                    try? await Task.sleep(for: .milliseconds(600))
-                    guard let self, !Task.isCancelled, self.wanted else { return }
-                    self.build()
-                }
+                guard let self, let rate = CA.nominalSampleRate(device), rate != self.sampleRate else { return }
+                self.scheduleRebuild()
             }
+        }
+        if AudioObjectAddPropertyListenerBlock(device, &address, .main, block) == noErr {
+            rateListener = (device, block)
+        }
+    }
+
+    private func scheduleRebuild() {
+        guard wanted, status != .denied else { return }
+        rebuildTask?.cancel()
+        rebuildTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(600))
+            guard let self, !Task.isCancelled, self.wanted else { return }
+            self.build()
         }
     }
 }

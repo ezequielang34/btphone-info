@@ -155,6 +155,69 @@ enum AudioSystem {
         return (v ?? 0) != 0
     }
 
+    // MARK: Taxa de amostragem e formato
+
+    private static let standardRates: [Double] = [8000, 11025, 16000, 22050, 32000, 44100, 48000, 88200, 96000,
+                                                  176400, 192000, 352800, 384000, 705600, 768000]
+
+    private static func array<T>(_ id: AudioObjectID, _ addr: AudioObjectPropertyAddress, _ zero: T) -> [T] {
+        var addr = addr
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(id, &addr, 0, nil, &size) == noErr, size > 0 else { return [] }
+        var list = [T](repeating: zero, count: Int(size) / MemoryLayout<T>.stride)
+        guard AudioObjectGetPropertyData(id, &addr, 0, nil, &size, &list) == noErr else { return [] }
+        return list
+    }
+
+    static func availableSampleRates(_ id: AudioDeviceID) -> [Double] {
+        var rates = Set<Double>()
+        for r in array(id, address(kAudioDevicePropertyAvailableNominalSampleRates), AudioValueRange()) {
+            if r.mMinimum == r.mMaximum { rates.insert(r.mMinimum) }
+            else { standardRates.filter { $0 >= r.mMinimum && $0 <= r.mMaximum }.forEach { rates.insert($0) } }
+        }
+        return rates.sorted()
+    }
+
+    @discardableResult
+    static func setSampleRate(_ id: AudioDeviceID, _ rate: Double) -> Bool {
+        var addr = address(kAudioDevicePropertyNominalSampleRate)
+        var value = Float64(rate)
+        return AudioObjectSetPropertyData(id, &addr, 0, nil, UInt32(MemoryLayout<Float64>.size), &value) == noErr
+    }
+
+    private static func rangedFormats(_ id: AudioDeviceID) -> [AudioStreamRangedDescription] {
+        guard let stream = streams(id, output: true).first else { return [] }
+        return array(stream, address(kAudioStreamPropertyAvailablePhysicalFormats), AudioStreamRangedDescription())
+            .filter { $0.mFormat.mFormatID == kAudioFormatLinearPCM }
+    }
+
+    private static func supports(_ r: AudioStreamRangedDescription, rate: Double) -> Bool {
+        r.mFormat.mSampleRate == rate
+            || (r.mFormat.mSampleRate == 0 && rate >= r.mSampleRateRange.mMinimum && rate <= r.mSampleRateRange.mMaximum)
+    }
+
+    /// Formatos disponíveis na taxa dada, do mais preciso para o menos, sem repetidos.
+    static func availableFormats(_ id: AudioDeviceID, sampleRate: Double?) -> [StreamFormat] {
+        var result: [StreamFormat] = []
+        for r in rangedFormats(id) where sampleRate.map({ supports(r, rate: $0) }) ?? true {
+            let f = StreamFormat(r.mFormat)
+            if !result.contains(f) { result.append(f) }
+        }
+        return result.sorted { ($0.bits, $0.isFloat ? 1 : 0, $0.channels) > ($1.bits, $1.isFloat ? 1 : 0, $1.channels) }
+    }
+
+    @discardableResult
+    static func setFormat(_ id: AudioDeviceID, _ format: StreamFormat, sampleRate: Double) -> Bool {
+        guard let stream = streams(id, output: true).first,
+              let match = rangedFormats(id).first(where: { supports($0, rate: sampleRate) && StreamFormat($0.mFormat) == format })
+        else { return false }
+        var description = match.mFormat
+        description.mSampleRate = sampleRate
+        var addr = address(kAudioStreamPropertyPhysicalFormat)
+        return AudioObjectSetPropertyData(stream, &addr, 0, nil, UInt32(MemoryLayout<AudioStreamBasicDescription>.size),
+                                          &description) == noErr
+    }
+
     // MARK: Fones com fio (P2 e USB)
 
     private static let terminalHeadphones: UInt32 = 0x68647068   // 'hdph'
@@ -239,6 +302,11 @@ enum AudioSystem {
                 info.isFloat = fmt.mFormatFlags & kAudioFormatFlagIsFloat != 0
             }
             if let rate { info.latencyMs = outputLatencyMs(out, sampleRate: rate) }
+            var rates = availableSampleRates(out)
+            // No Bluetooth, 32 kHz ou menos é o perfil de chamada: escolher isso derrubaria a qualidade.
+            if isBluetooth(out) { rates = rates.filter { $0 > 32_000 } }
+            info.availableRates = rates
+            info.availableFormats = availableFormats(out, sampleRate: rate)
             info.volume = volume(out)
             info.balance = balance(out)
             info.muted = muted(out)

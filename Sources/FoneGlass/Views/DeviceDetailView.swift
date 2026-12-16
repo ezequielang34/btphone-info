@@ -474,6 +474,9 @@ struct ControlsCard: View {
                         }
                     }
                 }
+                Divider().opacity(0.4)
+                OutputFormatControls(device: device, audio: audio)
+                Divider().opacity(0.4)
                 HStack {
                     Label(audio.isDefaultOutput ? L("Saída de áudio do Mac") : L("Não é a saída atual"),
                           systemImage: audio.isDefaultOutput ? "checkmark.circle.fill" : "circle.dashed")
@@ -496,6 +499,76 @@ struct ControlsCard: View {
         let offset = Int(((b - 0.5) * 200).rounded())
         if offset == 0 { return L("Centro") }
         return offset < 0 ? L("E %@%%", "\(-offset)") : L("D %@%%", "\(offset)")
+    }
+}
+
+/// Taxa de amostragem e formato da saída, como na Configuração de Áudio e MIDI.
+struct OutputFormatControls: View {
+    let device: HeadphoneDevice
+    let audio: AudioRouteInfo
+    @Environment(BluetoothStore.self) private var store
+
+    var body: some View {
+        let rates = audio.availableRates
+        let formats = audio.availableFormats
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(L("Taxa de amostragem")).font(.callout.weight(.medium))
+                Spacer()
+                Picker(L("Taxa de amostragem"), selection: Binding(
+                    get: { audio.sampleRate ?? 0 },
+                    set: { store.setSampleRate($0, for: device.id) })) {
+                    if let current = audio.sampleRate, !rates.contains(current) {
+                        Text("\(Fmt.kHz(current)) kHz").tag(current)
+                    }
+                    ForEach(rates, id: \.self) { rate in
+                        Text("\(Fmt.kHz(rate)) kHz").tag(rate)
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .fixedSize()
+                .disabled(rates.count < 2)
+            }
+            HStack {
+                Text(L("Formato")).font(.callout.weight(.medium))
+                Spacer()
+                Picker(L("Formato"), selection: Binding(
+                    get: { audio.currentFormat ?? formats.first ?? StreamFormat(bits: 0, channels: 0, isFloat: false) },
+                    set: { store.setFormat($0, for: device.id) })) {
+                    if let current = audio.currentFormat, !formats.contains(current) {
+                        Text(current.label).tag(current)
+                    }
+                    ForEach(formats, id: \.self) { format in
+                        Text(format.label).tag(format)
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .fixedSize()
+                .disabled(formats.count < 2)
+            }
+            if let note {
+                Text(note)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private var note: String? {
+        let fixedRate = audio.availableRates.count < 2
+        let fixedFormat = audio.availableFormats.count < 2
+        if device.isWired {
+            if fixedRate && fixedFormat { return L("Este dispositivo só trabalha nesta taxa e neste formato.") }
+            if fixedFormat { return L("Nesta taxa, o dispositivo só oferece este formato.") }
+            return nil
+        }
+        if fixedRate && fixedFormat {
+            return L("No Bluetooth, a taxa e o formato vêm do codec que o fone negocia; o macOS não deixa escolher.")
+        }
+        return L("No Bluetooth, taxas de 32 kHz ou menos são do modo de chamada e não aparecem aqui.")
     }
 }
 

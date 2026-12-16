@@ -405,6 +405,38 @@ final class BluetoothStore {
         update(id) { $0.audio?.muted = newValue }
     }
 
+    func setSampleRate(_ rate: Double, for id: String) {
+        guard let out = device(id)?.audio?.outputID else { return }
+        if AudioSystem.setSampleRate(out, rate) {
+            update(id) { $0.audio?.sampleRate = rate }
+        } else {
+            flash(L("O dispositivo não aceitou %@ kHz.", Fmt.kHz(rate)))
+        }
+        refreshSoon()
+    }
+
+    func setFormat(_ format: StreamFormat, for id: String) {
+        guard let audio = device(id)?.audio, let out = audio.outputID, let rate = audio.sampleRate else { return }
+        if AudioSystem.setFormat(out, format, sampleRate: rate) {
+            update(id) {
+                $0.audio?.bitDepth = format.bits
+                $0.audio?.channels = format.channels
+                $0.audio?.isFloat = format.isFloat
+            }
+        } else {
+            flash(L("O dispositivo não aceitou o formato %@.", format.label))
+        }
+        refreshSoon()
+    }
+
+    /// O Core Audio leva um instante para refletir a troca.
+    private func refreshSoon() {
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(400))
+            self?.refreshFast()
+        }
+    }
+
     func makeDefaultOutput(_ id: String) {
         guard let out = device(id)?.audio?.outputID else { return }
         if AudioSystem.setDefaultDevice(out, output: true) {

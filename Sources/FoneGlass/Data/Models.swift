@@ -190,7 +190,32 @@ enum BluetoothVersion {
 
 // MARK: - Rota de áudio (CoreAudio)
 
+/// Formato físico de saída (profundidade, ponto flutuante e canais).
+struct StreamFormat: Hashable, Sendable {
+    var bits: UInt32
+    var channels: UInt32
+    var isFloat: Bool
+
+    init(bits: UInt32, channels: UInt32, isFloat: Bool) {
+        self.bits = bits
+        self.channels = channels
+        self.isFloat = isFloat
+    }
+
+    init(_ d: AudioStreamBasicDescription) {
+        self.init(bits: d.mBitsPerChannel, channels: d.mChannelsPerFrame, isFloat: d.mFormatFlags & kAudioFormatFlagIsFloat != 0)
+    }
+
+    var label: String {
+        let ch = channels == 1 ? L("mono") : channels == 2 ? L("estéreo") : "\(channels) ch"
+        return "\(bits)-bit\(isFloat ? " float" : "") \(ch)"
+    }
+}
+
 struct AudioRouteInfo: Equatable {
+    /// Taxas e formatos que a saída aceita (para trocar no card Volume e saída).
+    var availableRates: [Double] = []
+    var availableFormats: [StreamFormat] = []
     var outputID: AudioDeviceID?
     var inputID: AudioDeviceID?
     var sampleRate: Double?
@@ -208,6 +233,11 @@ struct AudioRouteInfo: Equatable {
     var micInUse = false
 
     /// Taxas de 8/16/24/32 kHz indicam o perfil de chamada (HFP), que derruba a qualidade.
+    var currentFormat: StreamFormat? {
+        guard let bitDepth, bitDepth > 0, let channels else { return nil }
+        return StreamFormat(bits: bitDepth, channels: channels, isFloat: isFloat)
+    }
+
     var isCallProfile: Bool {
         guard let sampleRate else { return false }
         return sampleRate <= 32_000
