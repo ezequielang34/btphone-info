@@ -155,6 +155,54 @@ enum AudioSystem {
         return (v ?? 0) != 0
     }
 
+    // MARK: Saídas, para o equalizador de cada dispositivo
+
+    /// Uma saída de áudio. A chave junta o tipo de conexão e o nome, nunca o endereço Bluetooth.
+    struct OutputDevice: Identifiable, Hashable, Sendable {
+        let key: String
+        let name: String
+        let symbol: String
+        var id: String { key }
+    }
+
+    static func outputDevice(_ id: AudioDeviceID) -> OutputDevice? {
+        guard !streams(id, output: true).isEmpty, let name = string(id, kAudioObjectPropertyName),
+              let t = transport(id), t != kAudioDeviceTransportTypeAggregate else { return nil }
+        let hidden: UInt32? = get(id, address(kAudioDevicePropertyIsHidden), 0)
+        guard hidden != 1 else { return nil }
+        let tag: String, symbol: String
+        switch t {
+        case kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE:
+            tag = "bluetooth"; symbol = name.localizedCaseInsensitiveContains("airpods") ? "airpods" : "headphones"
+        case kAudioDeviceTransportTypeUSB:
+            tag = "usb"; symbol = "cable.connector"
+        case kAudioDeviceTransportTypeBuiltIn:
+            let uid = string(id, kAudioDevicePropertyDeviceUID) ?? ""
+            tag = "builtin"; symbol = uid.localizedCaseInsensitiveContains("headphone") ? "headphones" : "laptopcomputer"
+        case kAudioDeviceTransportTypeHDMI, kAudioDeviceTransportTypeDisplayPort:
+            tag = "display"; symbol = "tv"
+        case kAudioDeviceTransportTypeAirPlay:
+            tag = "airplay"; symbol = "airplayaudio"
+        case kAudioDeviceTransportTypeVirtual:
+            tag = "virtual"; symbol = "waveform"
+        default:
+            tag = "other"; symbol = "hifispeaker"
+        }
+        return OutputDevice(key: tag + "|" + name, name: name, symbol: symbol)
+    }
+
+    static func outputDevices() -> [OutputDevice] {
+        var result: [OutputDevice] = []
+        for id in deviceIDs() {
+            if let d = outputDevice(id), !result.contains(where: { $0.key == d.key }) { result.append(d) }
+        }
+        return result
+    }
+
+    static func currentOutputDevice() -> OutputDevice? {
+        defaultDevice(output: true).flatMap(outputDevice)
+    }
+
     // MARK: Taxa de amostragem e formato
 
     private static let standardRates: [Double] = [8000, 11025, 16000, 22050, 32000, 44100, 48000, 88200, 96000,

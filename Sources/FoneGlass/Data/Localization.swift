@@ -225,6 +225,18 @@ private let translations: [String: (String, String)] = [
     "Nesta taxa, o dispositivo só oferece este formato.": ("At this rate, the device only offers this format.", "Con esta frecuencia, el dispositivo solo ofrece este formato."),
     "No Bluetooth, a taxa e o formato vêm do codec que o fone negocia; o macOS não deixa escolher.": ("Over Bluetooth, the rate and format come from the codec the headphones negotiate; macOS doesn't let you choose.", "Por Bluetooth, la frecuencia y el formato vienen del códec que negocian los auriculares; macOS no permite elegirlos."),
     "No Bluetooth, taxas de 32 kHz ou menos são do modo de chamada e não aparecem aqui.": ("Over Bluetooth, rates of 32 kHz or less belong to call mode and aren't shown here.", "Por Bluetooth, las frecuencias de 32 kHz o menos son del modo de llamada y no aparecen aquí."),
+    // Equalizador por dispositivo
+    "Conectados": ("Connected", "Conectados"),
+    "%@ (saída atual)": ("%@ (current output)", "%@ (salida actual)"),
+    "Desconectados": ("Disconnected", "Desconectados"),
+    "Cada dispositivo tem o seu equalizador. Escolha qual ajustar.": ("Each device has its own equalizer. Choose which one to adjust.", "Cada dispositivo tiene su propio ecualizador. Elige cuál ajustar."),
+    "Voltar à saída atual": ("Back to current output", "Volver a la salida actual"),
+    "Esquecer": ("Forget", "Olvidar"),
+    "Apaga os ajustes guardados deste dispositivo": ("Deletes this device's saved settings", "Borra los ajustes guardados de este dispositivo"),
+    "Nenhuma saída": ("No output", "Ninguna salida"),
+    "Cada dispositivo tem o seu equalizador (ligado ou não, perfil e ajustes). Ao trocar a saída do Mac, o app aplica os ajustes do novo dispositivo a todo o som. Na primeira vez, o macOS pede a permissão de Gravação de Áudio do Sistema: o som só passa pelos filtros e volta para o fone, nada é gravado.": ("Each device has its own equalizer (on or off, profile and settings). When the Mac's output changes, the app applies the new device's settings to all audio. The first time, macOS asks for System Audio Recording permission: audio only passes through the filters and goes back to your headphones; nothing is recorded.", "Cada dispositivo tiene su propio ecualizador (encendido o no, perfil y ajustes). Al cambiar la salida del Mac, la app aplica los ajustes del nuevo dispositivo a todo el sonido. La primera vez, macOS pide el permiso de Grabación de audio del sistema: el sonido solo pasa por los filtros y vuelve a los auriculares; no se graba nada."),
+    "Ligado para %@: vale quando ele for a saída do Mac.": ("On for %@: applies when it's the Mac's output.", "Encendido para %@: se aplica cuando sea la salida del Mac."),
+    "Desligado para %@.": ("Off for %@.", "Apagado para %@."),
     // Atualizações
     "Novidades do BTPhone Info": ("What's New in BTPhone Info", "Novedades de BTPhone Info"),
     "Versão %@ (build %@)": ("Version %@ (build %@)", "Versión %@ (compilación %@)"),

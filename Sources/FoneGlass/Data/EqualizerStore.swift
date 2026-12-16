@@ -1,10 +1,24 @@
 import AppKit
+import CoreAudio
 import Foundation
 import Observation
 import UniformTypeIdentifiers
 
-/// Estado do equalizador: perfil escolhido, ajustes em edição e perfis do usuário.
-/// Tudo é salvo em UserDefaults; nada identifica o aparelho.
+/// Ajustes do equalizador de um dispositivo de saída.
+struct DeviceEQ: Codable, Equatable {
+    var name: String
+    var symbol: String
+    var enabled: Bool
+    var profileID: String
+    var preamp: Double
+    var bands: [EQBand]
+}
+
+/// Estado do equalizador. Cada saída (fone, alto-falante, monitor) tem o seu:
+/// ligado ou não, perfil, bandas e pré-amplificação. A biblioteca de perfis é
+/// compartilhada. Ao trocar a saída do Mac, o equalizador passa para os ajustes
+/// do novo dispositivo. Tudo fica em UserDefaults, pelo nome e tipo de conexão
+/// do dispositivo, nunca pelo endereço Bluetooth.
 @MainActor
 @Observable
 final class EqualizerStore {
@@ -14,15 +28,25 @@ final class EqualizerStore {
     private(set) var currentProfileID: String
     var bands: [EQBand] { didSet { changed() } }
     var preamp: Double { didSet { changed() } }
+    /// Ligado para o dispositivo em edição.
     var enabled: Bool {
         didSet {
-            guard enabled != oldValue else { return }
-            defaults.set(enabled, forKey: Keys.enabled)
-            enabled ? engine.start() : engine.stop()
+            guard enabled != oldValue, !applying else { return }
+            persistEditing()
+            syncEngine()
         }
     }
     var selectedBand = 0
     var draggingBand: Int?
+
+    /// Dispositivo cujos ajustes estão na tela.
+    private(set) var editingKey: String
+    /// Saída atual do Mac (onde o equalizador é aplicado).
+    private(set) var outputKey: String?
+    /// Saídas conectadas agora.
+    private(set) var outputs: [AudioSystem.OutputDevice] = []
+    /// Ajustes salvos de cada dispositivo.
+    private(set) var devices: [String: DeviceEQ] = [:]
 
     // Estado da interface (o @State não existe nesta toolchain).
     var namingProfile = false
@@ -38,27 +62,152 @@ final class EqualizerStore {
     private var applying = false
 
     private enum Keys {
-        static let enabled = "eqEnabled"
-        static let profileID = "eqProfileID"
+        static let devices = "eqByDevice"
         static let custom = "eqCustomProfiles"
-        static let working = "eqWorking"
+        // Da versão com um ajuste só para o Mac inteiro (migrados para a saída atual).
+        static let legacyEnabled = "eqEnabled"
+        static let legacyProfileID = "eqProfileID"
+        static let legacyWorking = "eqWorking"
     }
 
     private init() {
         let custom = (defaults.data(forKey: Keys.custom))
             .flatMap { try? JSONDecoder().decode([EQProfile].self, from: $0) } ?? []
-        let working = (defaults.data(forKey: Keys.working))
-            .flatMap { try? JSONDecoder().decode(EQProfile.self, from: $0) }
-        let flat = EQ.presets[0]
-        let id = defaults.string(forKey: Keys.profileID) ?? flat.id
-        let base = working ?? (EQ.presets + custom).first { $0.id == id } ?? flat
         customProfiles = custom
-        currentProfileID = (EQ.presets + custom).contains { $0.id == id } ? id : flat.id
-        bands = base.bands.count == EQ.bandCount ? base.bands : flat.bands
-        preamp = base.preamp
-        enabled = defaults.bool(forKey: Keys.enabled)
-        pushToEngine()
-        if enabled { engine.start() }
+        devices = (defaults.data(forKey: Keys.devices))
+            .flatMap { try? JSONDecoder().decode([String: DeviceEQ].self, from: $0) } ?? [:]
+
+        let output = AudioSystem.currentOutputDevice()
+        outputKey = output?.key
+        outputs = AudioSystem.outputDevices()
+        editingKey = output?.key ?? "none"
+
+        let flat = EQ.presets[0]
+        currentProfileID = flat.id
+        bands = flat.bands
+        preamp = flat.preamp
+        enabled = false
+
+        migrateLegacy(to: output)
+        load(editingKey)
+        installListeners()
+        syncEngine()
+    }
+
+    // MARK: Dispositivos
+
+    var editingDevice: DeviceEQ? { devices[editingKey] }
+    var editingName: String {
+        devices[editingKey]?.name ?? outputs.first { $0.key == editingKey }?.name ?? L("Nenhuma saída")
+    }
+    var editingSymbol: String {
+        devices[editingKey]?.symbol ?? outputs.first { $0.key == editingKey }?.symbol ?? "speaker.wave.2"
+    }
+    var isEditingOutput: Bool { editingKey == outputKey }
+
+    /// Dispositivos com ajustes salvos que não estão conectados agora.
+    var savedDisconnected: [(key: String, device: DeviceEQ)] {
+        devices.filter { key, _ in !outputs.contains { $0.key == key } }
+            .map { (key: $0.key, device: $0.value) }
+            .sorted { $0.device.name.localizedStandardCompare($1.device.name) == .orderedAscending }
+    }
+
+    /// Mostra (e passa a editar) os ajustes de outro dispositivo.
+    func edit(_ key: String) {
+        guard key != editingKey else { return }
+        persistEditing()
+        editingKey = key
+        load(key)
+    }
+
+    func editOutput() {
+        if let outputKey { edit(outputKey) }
+    }
+
+    /// Esquece os ajustes de um dispositivo desconectado.
+    func forget(_ key: String) {
+        devices[key] = nil
+        persistDevices()
+        if key == editingKey { editingKey = outputKey ?? "none"; load(editingKey) }
+    }
+
+    private func load(_ key: String) {
+        let state = devices[key]
+        let flat = EQ.presets[0]
+        applying = true
+        currentProfileID = state?.profileID ?? flat.id
+        if let b = state?.bands, b.count == EQ.bandCount { bands = b } else { bands = flat.bands }
+        preamp = state?.preamp ?? flat.preamp
+        enabled = state?.enabled ?? false
+        applying = false
+        selectedBand = 0
+    }
+
+    /// Guarda os ajustes na tela no dispositivo em edição.
+    private func persistEditing() {
+        guard editingKey != "none" else { return }
+        let info = outputs.first { $0.key == editingKey }
+        let name = info?.name ?? devices[editingKey]?.name ?? editingKey
+        let symbol = info?.symbol ?? devices[editingKey]?.symbol ?? "speaker.wave.2"
+        let state = DeviceEQ(name: name, symbol: symbol, enabled: enabled, profileID: currentProfileID,
+                             preamp: preamp, bands: bands)
+        guard devices[editingKey] != state else { return }
+        devices[editingKey] = state
+        persistDevices()
+    }
+
+    /// Liga, desliga ou atualiza o motor conforme os ajustes da saída atual.
+    private func syncEngine() {
+        guard let outputKey, let state = devices[outputKey], state.enabled else {
+            if engine.isActive { engine.stop() }
+            return
+        }
+        engine.update(bands: state.bands, preamp: state.preamp)
+        if !engine.isActive { engine.start() }
+    }
+
+    private func outputChanged() {
+        outputs = AudioSystem.outputDevices()
+        let newKey = AudioSystem.currentOutputDevice()?.key
+        guard newKey != outputKey else { return }
+        persistEditing()
+        outputKey = newKey
+        // A tela acompanha a saída: ao trocar de fone, mostra os ajustes do novo.
+        if let newKey { edit(newKey) }
+        syncEngine()
+    }
+
+    private func installListeners() {
+        for selector in [kAudioHardwarePropertyDefaultOutputDevice, kAudioHardwarePropertyDevices] {
+            var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal,
+                                                     mElement: kAudioObjectPropertyElementMain)
+            AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main) { [weak self] _, _ in
+                MainActor.assumeIsolated { self?.outputChanged() }
+            }
+        }
+    }
+
+    /// Os ajustes únicos da versão anterior passam a ser os da saída atual.
+    private func migrateLegacy(to output: AudioSystem.OutputDevice?) {
+        guard defaults.object(forKey: Keys.legacyEnabled) != nil || defaults.object(forKey: Keys.legacyWorking) != nil
+        else { return }
+        if let output, devices[output.key] == nil {
+            let working = (defaults.data(forKey: Keys.legacyWorking))
+                .flatMap { try? JSONDecoder().decode(EQProfile.self, from: $0) }
+            let id = defaults.string(forKey: Keys.legacyProfileID) ?? EQ.presets[0].id
+            let base = working ?? (EQ.presets + customProfiles).first { $0.id == id } ?? EQ.presets[0]
+            devices[output.key] = DeviceEQ(name: output.name, symbol: output.symbol,
+                                           enabled: defaults.bool(forKey: Keys.legacyEnabled),
+                                           profileID: (EQ.presets + customProfiles).contains { $0.id == id } ? id : EQ.presets[0].id,
+                                           preamp: base.preamp,
+                                           bands: base.bands.count == EQ.bandCount ? base.bands : EQ.presets[0].bands)
+            persistDevices()
+        }
+        for key in [Keys.legacyEnabled, Keys.legacyProfileID, Keys.legacyWorking] { defaults.removeObject(forKey: key) }
+    }
+
+    private func persistDevices() {
+        if let data = try? JSONEncoder().encode(devices) { defaults.set(data, forKey: Keys.devices) }
     }
 
     var allProfiles: [EQProfile] { EQ.presets + customProfiles }
@@ -78,7 +227,6 @@ final class EqualizerStore {
         bands = profile.bands
         preamp = profile.preamp
         applying = false
-        defaults.set(profile.id, forKey: Keys.profileID)
         changed()
     }
 
@@ -107,7 +255,6 @@ final class EqualizerStore {
             customProfiles.append(p)
             currentProfileID = p.id
         }
-        defaults.set(currentProfileID, forKey: Keys.profileID)
         persistCustom()
         changed()
     }
@@ -188,13 +335,8 @@ final class EqualizerStore {
 
     private func changed() {
         guard !applying else { return }
-        pushToEngine()
-        let working = EQProfile(id: currentProfileID, name: "", preamp: preamp, bands: bands)
-        if let data = try? JSONEncoder().encode(working) { defaults.set(data, forKey: Keys.working) }
-    }
-
-    private func pushToEngine() {
-        engine.update(bands: bands, preamp: preamp)
+        persistEditing()
+        if isEditingOutput, enabled { engine.update(bands: bands, preamp: preamp) }
     }
 
     private func persistCustom() {

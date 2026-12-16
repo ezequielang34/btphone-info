@@ -44,6 +44,9 @@ final class SystemAudioEQ {
         }
     }
 
+    /// O equalizador deve estar rodando (mesmo que ainda esperando permissão ou remontando).
+    var isActive: Bool { wanted }
+
     func update(bands: [EQBand], preamp: Double) {
         self.bands = bands
         self.preamp = preamp

@@ -50,6 +50,57 @@ private struct EQStatusCard: View {
     var body: some View {
         @Bindable var eq = EqualizerStore.shared
         GlassCard(title: L("Equalizador"), symbol: "slider.vertical.3", tint: .mint) {
+            HStack(spacing: 10) {
+                Text(L("Dispositivo")).font(.callout.weight(.medium))
+                Menu {
+                    Section(L("Conectados")) {
+                        ForEach(eq.outputs) { output in
+                            Button {
+                                eq.edit(output.key)
+                            } label: {
+                                Label(output.key == eq.outputKey ? L("%@ (saída atual)", output.name) : output.name,
+                                      systemImage: output.symbol)
+                            }
+                        }
+                    }
+                    if !eq.savedDisconnected.isEmpty {
+                        Section(L("Desconectados")) {
+                            ForEach(eq.savedDisconnected, id: \.key) { item in
+                                Button {
+                                    eq.edit(item.key)
+                                } label: {
+                                    Label(item.device.name, systemImage: item.device.symbol)
+                                }
+                            }
+                        }
+                    }
+                } label: {
+                    Label(eq.editingName, systemImage: eq.editingSymbol)
+                        .frame(minWidth: 180, alignment: .leading)
+                }
+                .menuStyle(.button)
+                .buttonStyle(.glass)
+                .fixedSize()
+                .help(L("Cada dispositivo tem o seu equalizador. Escolha qual ajustar."))
+                if eq.isEditingOutput {
+                    Label(L("Saída atual"), systemImage: "speaker.wave.2.fill")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.green)
+                } else {
+                    if eq.outputKey != nil {
+                        Button(L("Voltar à saída atual")) { eq.editOutput() }
+                            .buttonStyle(.glass)
+                            .controlSize(.small)
+                    }
+                    if !eq.outputs.contains(where: { $0.key == eq.editingKey }) {
+                        Button(L("Esquecer")) { eq.forget(eq.editingKey) }
+                            .buttonStyle(.glass)
+                            .controlSize(.small)
+                            .help(L("Apaga os ajustes guardados deste dispositivo"))
+                    }
+                }
+                Spacer()
+            }
             HStack(alignment: .center, spacing: 14) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(L("Equalizador paramétrico de 15 bandas"))
@@ -70,7 +121,7 @@ private struct EQStatusCard: View {
                 }
                 .buttonStyle(.glass)
             }
-            Text(L("Vale para todo o som do Mac, na saída atual. Na primeira vez, o macOS pede a permissão de Gravação de Áudio do Sistema: o som só passa pelos filtros e volta para o fone, nada é gravado."))
+            Text(L("Cada dispositivo tem o seu equalizador (ligado ou não, perfil e ajustes). Ao trocar a saída do Mac, o app aplica os ajustes do novo dispositivo a todo o som. Na primeira vez, o macOS pede a permissão de Gravação de Áudio do Sistema: o som só passa pelos filtros e volta para o fone, nada é gravado."))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -78,6 +129,18 @@ private struct EQStatusCard: View {
     }
 
     @ViewBuilder private var statusLine: some View {
+        let eq = EqualizerStore.shared
+        if !eq.isEditingOutput {
+            Label(eq.enabled ? L("Ligado para %@: vale quando ele for a saída do Mac.", eq.editingName)
+                             : L("Desligado para %@.", eq.editingName),
+                  systemImage: eq.enabled ? "clock" : "power")
+                .foregroundStyle(.secondary)
+        } else {
+            engineStatus
+        }
+    }
+
+    @ViewBuilder private var engineStatus: some View {
         switch EqualizerStore.shared.engine.status {
         case .off:
             Label(L("Desligado: o som sai sem alteração."), systemImage: "power")
