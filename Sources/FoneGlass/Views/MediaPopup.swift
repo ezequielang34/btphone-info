@@ -119,18 +119,27 @@ private struct MediaPopupView: View {
         HStack(spacing: 16) {
             cover
             VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 5) {
-                    Image(systemName: model.playing ? "play.fill" : "pause.fill")
-                        .contentTransition(.symbolEffect(.replace))
-                    Text(model.playing ? L("Tocando") : L("Pausado"))
+                HStack(spacing: 6) {
+                    // Estado em destaque: pílula colorida (verde tocando, laranja pausado).
+                    HStack(spacing: 4) {
+                        Image(systemName: model.playing ? "play.fill" : "pause.fill")
+                            .font(.system(size: 10, weight: .black))
+                            .contentTransition(.symbolEffect(.replace))
+                        Text(model.playing ? L("Tocando") : L("Pausado"))
+                            .font(.caption.weight(.bold))
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(stateColor.gradient, in: .capsule)
                     if !model.app.isEmpty {
-                        Text("·")
-                        Text(model.app).lineLimit(1)
+                        Text(model.app)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
                     }
                 }
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .padding(.bottom, 2)
+                .padding(.bottom, 3)
 
                 Text(model.title)
                     .font(.headline)
@@ -180,14 +189,25 @@ private struct MediaPopupView: View {
         .frame(width: 76, height: 76)
         .clipShape(.rect(cornerRadius: 12))
         .overlay {
-            // Pausado: a capa escurece um pouco, com o símbolo de pausa por cima.
+            // Pausado: a capa escurece, para o símbolo de pausa se destacar.
             if !model.playing {
-                RoundedRectangle(cornerRadius: 12).fill(.black.opacity(0.35))
-                Image(systemName: "pause.fill")
-                    .font(.system(size: 24, weight: .bold))
-                    .foregroundStyle(.white)
+                RoundedRectangle(cornerRadius: 12).fill(.black.opacity(0.45))
             }
+        }
+        .overlay {
+            // Símbolo grande no centro da capa, num círculo escuro com borda clara.
+            Image(systemName: model.playing ? "play.fill" : "pause.fill")
+                .font(.system(size: 22, weight: .black))
+                .foregroundStyle(.white)
+                .offset(x: model.playing ? 2 : 0)   // o triângulo do play parece deslocado sem isso
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: 44, height: 44)
+                .background(.black.opacity(0.55), in: .circle)
+                .overlay(Circle().strokeBorder(.white.opacity(0.85), lineWidth: 2))
+                .shadow(color: .black.opacity(0.4), radius: 4, y: 2)
         }
         .shadow(color: .black.opacity(0.25), radius: 6, y: 3)
     }
+
+    private var stateColor: Color { model.playing ? .green : .orange }
 }
