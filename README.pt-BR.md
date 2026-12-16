@@ -92,6 +92,7 @@ open "build/BTPhone Info.app" --args --test-popup AirPods  # mostra o aviso de c
 
 ## Mudanças
 
+- **1.0 (build 4):** fechar a janela mantém o app na barra de menus, fora do Dock.
 - **1.0 (build 3):** fones conectados mas sem tocar não mostram mais leituras zeradas (0 kbps, 0 dBm "Excelente") como se fossem reais.
 - **1.0 (build 2):** primeira versão.
 

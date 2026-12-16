@@ -92,6 +92,7 @@ open "build/BTPhone Info.app" --args --test-popup AirPods  # shows the connect a
 
 ## Changes
 
+- **1.0 (build 4):** closing the window keeps the app in the menu bar, out of the Dock.
 - **1.0 (build 3):** headphones that are connected but not playing no longer show zeroed readings (0 kbps, 0 dBm "Excellent") as if they were real.
 - **1.0 (build 2):** first release.
 
