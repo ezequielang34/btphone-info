@@ -1,0 +1,411 @@
+import AppKit
+import AudioToolbox
+import CoreAudio
+import Foundation
+import Observation
+import os
+
+/// Equalizador aplicado a todo o áudio do Mac.
+///
+/// Usa um *process tap* do Core Audio (macOS 14.2+): captura a mistura de todos
+/// os apps, silencia a saída original enquanto captura e devolve o som, já
+/// filtrado, para a saída atual (o fone) por um dispositivo agregado privado.
+/// Nada é gravado: as amostras passam só pela memória, a cada ciclo de áudio.
+@MainActor
+@Observable
+final class SystemAudioEQ {
+    enum Status: Equatable {
+        case off
+        case requestingPermission
+        case denied
+        case running(output: String)
+        case failed(String)
+    }
+
+    private(set) var status: Status = .off
+
+    @ObservationIgnored let render = EQRenderState()
+    @ObservationIgnored private var tapID = AudioObjectID(kAudioObjectUnknown)
+    @ObservationIgnored private var aggregateID = AudioObjectID(kAudioObjectUnknown)
+    @ObservationIgnored private var procID: AudioDeviceIOProcID?
+    @ObservationIgnored private var wanted = false
+    @ObservationIgnored private var bands: [EQBand] = []
+    @ObservationIgnored private var preamp = 0.0
+    @ObservationIgnored private var sampleRate = 48_000.0
+    @ObservationIgnored private var listening = false
+    @ObservationIgnored private var rebuildTask: Task<Void, Never>?
+    @ObservationIgnored private let ioQueue = DispatchQueue(label: "app.foneglass.eq.io", qos: .userInteractive)
+
+    init() {
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.teardown() }
+        }
+    }
+
+    func update(bands: [EQBand], preamp: Double) {
+        self.bands = bands
+        self.preamp = preamp
+        pushCoefficients()
+    }
+
+    func start() {
+        wanted = true
+        installOutputListener()
+        switch AudioCapturePermission.preflight() {
+        case .authorized:
+            build()
+        case .denied:
+            status = .denied
+        case .unknown:
+            status = .requestingPermission
+            AudioCapturePermission.request { granted in
+                Task { @MainActor [weak self] in
+                    guard let self, self.wanted else { return }
+                    if granted { self.build() } else { self.status = .denied }
+                }
+            }
+        }
+    }
+
+    func stop() {
+        wanted = false
+        rebuildTask?.cancel()
+        teardown()
+        status = .off
+    }
+
+    // MARK: Montagem
+
+    private func build() {
+        teardown()
+        guard wanted else { return }
+        let output = CA.defaultOutputDevice()
+        guard output != kAudioObjectUnknown, let outputUID = CA.string(output, kAudioDevicePropertyDeviceUID) else {
+            status = .failed(L("Nenhuma saída de áudio encontrada."))
+            return
+        }
+        let outputName = CA.string(output, kAudioObjectPropertyName) ?? L("Saída atual")
+
+        // O próprio app fica de fora: senão o tap capturaria (e silenciaria) o som que
+        // o equalizador devolve ao fone.
+        let ownProcess = CA.processObject(pid: getpid())
+        let tap = CATapDescription(stereoGlobalTapButExcludeProcesses: ownProcess == kAudioObjectUnknown ? [] : [ownProcess])
+        tap.uuid = UUID()
+        tap.name = "BTPhone Info EQ"
+        tap.isPrivate = true
+        tap.muteBehavior = .mutedWhenTapped
+        var newTap = AudioObjectID(kAudioObjectUnknown)
+        var err = AudioHardwareCreateProcessTap(tap, &newTap)
+        guard err == noErr else { return fail(L("Não foi possível capturar o áudio do sistema"), err) }
+        tapID = newTap
+
+        let description: [String: Any] = [
+            kAudioAggregateDeviceNameKey: "BTPhone Info EQ",
+            kAudioAggregateDeviceUIDKey: "app.foneglass.eq." + UUID().uuidString,
+            kAudioAggregateDeviceMainSubDeviceKey: outputUID,
+            kAudioAggregateDeviceIsPrivateKey: true,
+            kAudioAggregateDeviceIsStackedKey: false,
+            kAudioAggregateDeviceTapAutoStartKey: true,
+            kAudioAggregateDeviceSubDeviceListKey: [[kAudioSubDeviceUIDKey: outputUID]],
+            kAudioAggregateDeviceTapListKey: [[kAudioSubTapDriftCompensationKey: true,
+                                               kAudioSubTapUIDKey: tap.uuid.uuidString]],
+        ]
+        var newAggregate = AudioObjectID(kAudioObjectUnknown)
+        err = AudioHardwareCreateAggregateDevice(description as CFDictionary, &newAggregate)
+        guard err == noErr else { return fail(L("Não foi possível criar a saída do equalizador"), err) }
+        aggregateID = newAggregate
+
+        sampleRate = CA.nominalSampleRate(newAggregate) ?? 48_000
+        render.reset()
+        pushCoefficients()
+
+        let render = self.render
+        var newProc: AudioDeviceIOProcID?
+        err = AudioDeviceCreateIOProcIDWithBlock(&newProc, newAggregate, ioQueue) { _, input, _, output, _ in
+            render.process(input: input, output: output)
+        }
+        guard err == noErr, let newProc else { return fail(L("Não foi possível iniciar o equalizador"), err) }
+        procID = newProc
+
+        err = AudioDeviceStart(newAggregate, newProc)
+        guard err == noErr else { return fail(L("Não foi possível iniciar o equalizador"), err) }
+        status = .running(output: outputName)
+        #if DEBUG
+        let info = "own=\(ownProcess) tap=\(newTap) agg=\(newAggregate) rate=\(sampleRate) perm=\(AudioCapturePermission.preflight())\n"
+        try? info.write(toFile: NSHomeDirectory() + "/Library/Caches/btphone-eq.txt", atomically: true, encoding: .utf8)
+        Task { @MainActor [render] in
+            for _ in 0..<20 {
+                try? await Task.sleep(for: .seconds(1))
+                let l = "calls=\(render.debugCalls) in=\(render.debugInChannels) out=\(render.debugOutChannels) frames=\(render.debugFrames) inPeak=\(render.debugInPeak) outPeak=\(render.debugOutPeak)\n"
+                render.debugInPeak = 0; render.debugOutPeak = 0
+                if let h = FileHandle(forWritingAtPath: NSHomeDirectory() + "/Library/Caches/btphone-eq.txt") { h.seekToEndOfFile(); h.write(Data(l.utf8)); try? h.close() }
+            }
+        }
+        #endif
+    }
+
+    private func fail(_ message: String, _ err: OSStatus) {
+        teardown()
+        status = .failed("\(message) (\(err)).")
+    }
+
+    private func teardown() {
+        if aggregateID != kAudioObjectUnknown, let procID {
+            AudioDeviceStop(aggregateID, procID)
+            AudioDeviceDestroyIOProcID(aggregateID, procID)
+        }
+        procID = nil
+        if aggregateID != kAudioObjectUnknown { AudioHardwareDestroyAggregateDevice(aggregateID) }
+        aggregateID = AudioObjectID(kAudioObjectUnknown)
+        if tapID != kAudioObjectUnknown { AudioHardwareDestroyProcessTap(tapID) }
+        tapID = AudioObjectID(kAudioObjectUnknown)
+    }
+
+    private func pushCoefficients() {
+        render.set(coefficients: bands.map { BiquadCoefficients(band: $0, sampleRate: sampleRate) },
+                   preampGain: pow(10, preamp / 20))
+    }
+
+    /// Ao trocar de saída (fone conectou, desconectou ou outro foi escolhido), remonta na nova.
+    private func installOutputListener() {
+        guard !listening else { return }
+        listening = true
+        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+                                                 mScope: kAudioObjectPropertyScopeGlobal,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main) { [weak self] _, _ in
+            MainActor.assumeIsolated {
+                guard let self, self.wanted, self.status != .denied else { return }
+                self.rebuildTask?.cancel()
+                self.rebuildTask = Task { @MainActor [weak self] in
+                    try? await Task.sleep(for: .milliseconds(600))
+                    guard let self, !Task.isCancelled, self.wanted else { return }
+                    self.build()
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Processamento em tempo real
+
+/// Coeficientes e estado dos filtros, usados pela thread de áudio.
+/// A thread de áudio nunca espera a trava: se ela estiver ocupada, usa os
+/// coeficientes do ciclo anterior. Nada aqui aloca memória durante o processamento.
+final class EQRenderState: @unchecked Sendable {
+    static let maxBands = 16
+    static let maxChannels = 16
+
+    private struct Shared {
+        var coefficients: [Float] = Array(repeating: 0, count: EQRenderState.maxBands * 5)
+        var bandCount = 0
+        var preamp: Float = 1
+        var version: UInt64 = 0
+        var resetVersion: UInt64 = 0
+    }
+
+    private let shared = OSAllocatedUnfairLock(initialState: Shared())
+    // Só a thread de áudio mexe nestes.
+    private let active = UnsafeMutablePointer<Float>.allocate(capacity: EQRenderState.maxBands * 5)
+    private let state = UnsafeMutablePointer<Float>.allocate(capacity: EQRenderState.maxChannels * EQRenderState.maxBands * 2)
+    private var activeBands = 0
+    private var activePreamp: Float = 1
+    private var activeVersion: UInt64 = 0
+    private var activeReset: UInt64 = 0
+    #if DEBUG
+    var debugCalls = 0, debugInChannels = 0, debugOutChannels = 0
+    var debugInPeak: Float = 0, debugOutPeak: Float = 0, debugFrames = 0
+    #endif
+
+    init() {
+        active.initialize(repeating: 0, count: Self.maxBands * 5)
+        state.initialize(repeating: 0, count: Self.maxChannels * Self.maxBands * 2)
+    }
+
+    deinit {
+        active.deallocate()
+        state.deallocate()
+    }
+
+    func set(coefficients: [BiquadCoefficients], preampGain: Double) {
+        shared.withLock { s in
+            let n = min(coefficients.count, Self.maxBands)
+            for (i, c) in coefficients.prefix(n).enumerated() {
+                s.coefficients[i * 5 + 0] = Float(c.b0)
+                s.coefficients[i * 5 + 1] = Float(c.b1)
+                s.coefficients[i * 5 + 2] = Float(c.b2)
+                s.coefficients[i * 5 + 3] = Float(c.a1)
+                s.coefficients[i * 5 + 4] = Float(c.a2)
+            }
+            s.bandCount = n
+            s.preamp = Float(preampGain)
+            s.version &+= 1
+        }
+    }
+
+    /// Zera o estado dos filtros (ao remontar o dispositivo).
+    func reset() {
+        shared.withLock { $0.resetVersion &+= 1 }
+    }
+
+    func process(input: UnsafePointer<AudioBufferList>?, output: UnsafeMutablePointer<AudioBufferList>) {
+        syncCoefficients()
+        let outList = UnsafeMutableAudioBufferListPointer(output)
+        guard let input else { silence(outList); return }
+        let inList = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
+
+        var inChannels = 0
+        for b in inList { inChannels += Int(b.mNumberChannels) }
+        #if DEBUG
+        debugCalls += 1
+        debugInChannels = inChannels
+        var oc = 0; for b in outList { oc += Int(b.mNumberChannels) }; debugOutChannels = oc
+        if let (p, s, n) = channel(0, in: inList) { for f in 0..<n { debugInPeak = max(debugInPeak, abs(p[f * s])) }; debugFrames = n }
+        #endif
+        guard inChannels > 0 else { silence(outList); return }
+
+        var outChannel = 0
+        for ob in outList {
+            let nc = Int(ob.mNumberChannels)
+            guard nc > 0, let outData = ob.mData?.assumingMemoryBound(to: Float.self) else { continue }
+            let frames = Int(ob.mDataByteSize) / (MemoryLayout<Float>.size * nc)
+            for c in 0..<nc {
+                defer { outChannel += 1 }
+                // Fonte: o canal de mesmo número na captura (ou o último, se a captura tiver menos).
+                guard let (src, srcStride, srcFrames) = channel(min(outChannel, inChannels - 1), in: inList) else {
+                    for f in 0..<frames { outData[f * nc + c] = 0 }
+                    continue
+                }
+                let n = min(frames, srcFrames)
+                let z = state + min(outChannel, Self.maxChannels - 1) * Self.maxBands * 2
+                for f in 0..<n {
+                    var x = src[f * srcStride] * activePreamp
+                    var k = 0
+                    while k < activeBands {
+                        let co = active + k * 5
+                        let y = co[0] * x + z[k * 2]
+                        z[k * 2] = co[1] * x - co[3] * y + z[k * 2 + 1]
+                        z[k * 2 + 1] = co[2] * x - co[4] * y
+                        x = y
+                        k += 1
+                    }
+                    outData[f * nc + c] = min(max(x, -1), 1)
+                    #if DEBUG
+                    debugOutPeak = max(debugOutPeak, abs(x))
+                    #endif
+                }
+                for f in n..<frames { outData[f * nc + c] = 0 }
+            }
+        }
+    }
+
+    private func syncCoefficients() {
+        let snapshot: (UInt64, UInt64)? = shared.withLockIfAvailable { s in
+            if s.version != activeVersion {
+                for i in 0..<(s.bandCount * 5) { active[i] = s.coefficients[i] }
+                activeBands = s.bandCount
+                activePreamp = s.preamp
+            }
+            return (s.version, s.resetVersion)
+        }
+        guard let (version, resetVersion) = snapshot else { return }
+        activeVersion = version
+        if resetVersion != activeReset {
+            activeReset = resetVersion
+            state.update(repeating: 0, count: Self.maxChannels * Self.maxBands * 2)
+        }
+    }
+
+    /// Ponteiro, passo entre amostras e número de quadros do canal global `index`.
+    private func channel(_ index: Int, in list: UnsafeMutableAudioBufferListPointer) -> (UnsafeMutablePointer<Float>, Int, Int)? {
+        var base = 0
+        for b in list {
+            let nc = Int(b.mNumberChannels)
+            if index < base + nc {
+                guard let data = b.mData?.assumingMemoryBound(to: Float.self) else { return nil }
+                return (data + (index - base), nc, Int(b.mDataByteSize) / (MemoryLayout<Float>.size * nc))
+            }
+            base += nc
+        }
+        return nil
+    }
+
+    private func silence(_ list: UnsafeMutableAudioBufferListPointer) {
+        for b in list { if let d = b.mData { memset(d, 0, Int(b.mDataByteSize)) } }
+    }
+}
+
+// MARK: - Permissão de captura de áudio do sistema
+
+/// Consulta a permissão "Gravação de Áudio do Sistema" antes de criar o tap: sem
+/// ela o tap recebe silêncio, e o áudio do Mac ficaria mudo. Usa as funções do
+/// framework TCC (as mesmas que o macOS usa para mostrar o pedido).
+enum AudioCapturePermission {
+    enum State { case authorized, denied, unknown }
+
+    nonisolated(unsafe) private static let tcc = dlopen("/System/Library/PrivateFrameworks/TCC.framework/Versions/A/TCC", RTLD_NOW)
+    private static let service = "kTCCServiceAudioCapture" as CFString
+
+    static func preflight() -> State {
+        guard let tcc, let sym = dlsym(tcc, "TCCAccessPreflight") else { return .unknown }
+        typealias Fn = @convention(c) (CFString, CFDictionary?) -> Int
+        switch unsafeBitCast(sym, to: Fn.self)(service, nil) {
+        case 0: return .authorized
+        case 1: return .denied
+        default: return .unknown
+        }
+    }
+
+    static func request(_ done: @escaping @Sendable (Bool) -> Void) {
+        guard let tcc, let sym = dlsym(tcc, "TCCAccessRequest") else { done(true); return }
+        typealias Fn = @convention(c) (CFString, CFDictionary?, @escaping @convention(block) (Bool) -> Void) -> Void
+        unsafeBitCast(sym, to: Fn.self)(service, nil) { granted in done(granted) }
+    }
+}
+
+// MARK: - Auxiliares do Core Audio
+
+enum CA {
+    static func defaultOutputDevice() -> AudioObjectID {
+        var id = AudioObjectID(kAudioObjectUnknown)
+        var size = UInt32(MemoryLayout<AudioObjectID>.size)
+        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+                                                 mScope: kAudioObjectPropertyScopeGlobal,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &id)
+        return id
+    }
+
+    static func string(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> String? {
+        var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        var value: Unmanaged<CFString>?
+        var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        guard AudioObjectGetPropertyData(object, &address, 0, nil, &size, &value) == noErr,
+              let value else { return nil }
+        return value.takeRetainedValue() as String
+    }
+
+    /// Objeto de áudio do processo (para excluí-lo do tap).
+    static func processObject(pid: pid_t) -> AudioObjectID {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyTranslatePIDToProcessObject,
+                                                 mScope: kAudioObjectPropertyScopeGlobal,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        var pid = pid
+        var object = AudioObjectID(kAudioObjectUnknown)
+        var size = UInt32(MemoryLayout<AudioObjectID>.size)
+        AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address,
+                                   UInt32(MemoryLayout<pid_t>.size), &pid, &size, &object)
+        return object
+    }
+
+    static func nominalSampleRate(_ object: AudioObjectID) -> Double? {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyNominalSampleRate,
+                                                 mScope: kAudioObjectPropertyScopeGlobal,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        var rate = Float64(0)
+        var size = UInt32(MemoryLayout<Float64>.size)
+        guard AudioObjectGetPropertyData(object, &address, 0, nil, &size, &rate) == noErr, rate > 0 else { return nil }
+        return rate
+    }
+}

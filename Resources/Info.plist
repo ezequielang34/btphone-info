@@ -32,6 +32,8 @@
 	<string>public.app-category.utilities</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>26.0</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>O BTPhone Info aplica o equalizador ao som do Mac: o áudio passa pelos filtros e volta direto para o seu fone, sem ser gravado.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>O BTPhone Info lê bateria, sinal, codec e modo de cancelamento de ruído dos seus fones Bluetooth.</string>
 	<key>NSHighResolutionCapable</key>

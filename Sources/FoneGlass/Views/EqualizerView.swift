@@ -1,0 +1,387 @@
+import SwiftUI
+
+/// Aba Equalizador: equalizador paramétrico de 15 bandas aplicado ao som do Mac.
+struct EqualizerView: View {
+    var body: some View {
+        @Bindable var eq = EqualizerStore.shared
+        ScrollView {
+            VStack(spacing: 18) {
+                EQStatusCard()
+                EQProfileCard()
+                EQCurveCard()
+                EQBandsCard()
+                EQBandEditorCard()
+            }
+            .padding(24)
+            .frame(maxWidth: 1100)
+            .frame(maxWidth: .infinity)
+        }
+        .alert(L("Salvar perfil"), isPresented: $eq.namingProfile) {
+            TextField(L("Nome do perfil"), text: $eq.profileName)
+            Button(L("Salvar")) { eq.saveAs() }
+            Button(L("Cancelar"), role: .cancel) {}
+        } message: {
+            Text(L("Se já existir um perfil com esse nome, ele será substituído."))
+        }
+        .confirmationDialog(L("Excluir o perfil “%@”?", eq.currentProfile?.displayName ?? ""),
+                            isPresented: $eq.confirmingDelete) {
+            Button(L("Excluir"), role: .destructive) { eq.deleteCurrent() }
+        }
+    }
+}
+
+// MARK: - Ligar e estado
+
+private struct EQStatusCard: View {
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        @Bindable var eq = EqualizerStore.shared
+        GlassCard(title: L("Equalizador"), symbol: "slider.vertical.3", tint: .mint) {
+            HStack(alignment: .center, spacing: 14) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(L("Equalizador paramétrico de 15 bandas"))
+                        .font(.title3.weight(.semibold))
+                    statusLine
+                }
+                Spacer()
+                Toggle(L("Ligado"), isOn: $eq.enabled)
+                    .toggleStyle(.switch)
+                    .labelsHidden()
+                    .controlSize(.large)
+            }
+            if eq.engine.status == .denied {
+                Button(L("Abrir Ajustes de Privacidade")) {
+                    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AudioCapture") {
+                        openURL(url)
+                    }
+                }
+                .buttonStyle(.glass)
+            }
+            Text(L("Vale para todo o som do Mac, na saída atual. Na primeira vez, o macOS pede a permissão de Gravação de Áudio do Sistema: o som só passa pelos filtros e volta para o fone, nada é gravado."))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    @ViewBuilder private var statusLine: some View {
+        switch EqualizerStore.shared.engine.status {
+        case .off:
+            Label(L("Desligado: o som sai sem alteração."), systemImage: "power")
+                .foregroundStyle(.secondary)
+        case .requestingPermission:
+            Label(L("Aguardando a permissão de Gravação de Áudio do Sistema…"), systemImage: "hourglass")
+                .foregroundStyle(.orange)
+        case .denied:
+            Label(L("Sem permissão. Ative o BTPhone Info em Privacidade e Segurança › Gravação de Tela e Áudio do Sistema."), systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+        case .running(let output):
+            Label(L("Aplicando em: %@", output), systemImage: "checkmark.circle.fill")
+                .foregroundStyle(.green)
+        case .failed(let message):
+            Label(message, systemImage: "xmark.octagon.fill")
+                .foregroundStyle(.red)
+        }
+    }
+}
+
+// MARK: - Perfis e pré-amplificação
+
+private struct EQProfileCard: View {
+    var body: some View {
+        @Bindable var eq = EqualizerStore.shared
+        GlassCard(title: L("Perfil"), symbol: "list.bullet.rectangle", tint: .indigo) {
+            HStack(spacing: 10) {
+                Menu {
+                    Section(L("Pré-definições")) {
+                        ForEach(EQ.presets) { item(for: $0) }
+                    }
+                    if !eq.customProfiles.isEmpty {
+                        Section(L("Meus perfis")) {
+                            ForEach(eq.customProfiles) { item(for: $0) }
+                        }
+                    }
+                } label: {
+                    Label((eq.currentProfile?.displayName ?? L("Personalizado")) + (eq.isModified ? " · " + L("editado") : ""),
+                          systemImage: "slider.horizontal.3")
+                        .frame(minWidth: 200, alignment: .leading)
+                }
+                .menuStyle(.button)
+                .buttonStyle(.glass)
+                .fixedSize()
+
+                Spacer(minLength: 8)
+
+                Button(L("Desfazer")) { eq.revert() }
+                    .disabled(!eq.isModified)
+                Button(L("Salvar")) { eq.saveCurrent() }
+                    .disabled(!(eq.canOverwrite && eq.isModified))
+                    .help(L("Salva as alterações neste perfil"))
+                Button(L("Salvar como…")) { eq.beginSaveAs() }
+                    .buttonStyle(.glassProminent)
+                Button(role: .destructive) { eq.confirmingDelete = true } label: {
+                    Image(systemName: "trash")
+                }
+                .disabled(!eq.canOverwrite)
+                .help(L("Excluir este perfil"))
+            }
+            .buttonStyle(.glass)
+
+            HStack(spacing: 12) {
+                Text(L("Pré-amplificação"))
+                    .font(.callout)
+                Slider(value: $eq.preamp, in: EQ.preampRange, step: 0.5)
+                Text("\(EQFormat.gain(eq.preamp)) dB")
+                    .font(.callout.monospacedDigit())
+                    .frame(width: 64, alignment: .trailing)
+                Button(L("Automático")) { eq.autoPreamp() }
+                    .buttonStyle(.glass)
+                    .help(L("Abaixa o volume na medida do maior reforço, para não distorcer"))
+            }
+        }
+    }
+
+    @ViewBuilder private func item(for profile: EQProfile) -> some View {
+        let eq = EqualizerStore.shared
+        Button {
+            eq.select(profile)
+        } label: {
+            if profile.id == eq.currentProfileID {
+                Label(profile.displayName, systemImage: "checkmark")
+            } else {
+                Text(profile.displayName)
+            }
+        }
+    }
+}
+
+// MARK: - Curva de resposta
+
+private struct EQCurveCard: View {
+    var body: some View {
+        GlassCard(title: L("Curva"), symbol: "point.topleft.down.to.point.bottomright.curvepath", tint: .mint) {
+            EQCurveView()
+                .frame(height: 230)
+            Text(L("Arraste um ponto para mudar a frequência e o ganho da banda."))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+struct EQCurveView: View {
+    private let dbRange = 15.0
+
+    var body: some View {
+        let eq = EqualizerStore.shared
+        let curve = EQResponse.curve(bands: eq.bands, preamp: 0)
+        GeometryReader { geo in
+            let size = geo.size
+            Canvas { ctx, size in
+                drawGrid(ctx, size)
+                // Área e linha da resposta
+                var line = Path()
+                for (i, p) in curve.enumerated() {
+                    let pt = CGPoint(x: x(p.0, size), y: y(p.1, size))
+                    i == 0 ? line.move(to: pt) : line.addLine(to: pt)
+                }
+                var area = line
+                area.addLine(to: CGPoint(x: size.width, y: y(0, size)))
+                area.addLine(to: CGPoint(x: 0, y: y(0, size)))
+                area.closeSubpath()
+                ctx.fill(area, with: .linearGradient(Gradient(colors: [.mint.opacity(0.35), .mint.opacity(0.05)]),
+                                                     startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
+                ctx.stroke(line, with: .color(.mint), style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+                // Pontos das bandas
+                for band in eq.bands {
+                    let pt = CGPoint(x: x(band.frequency, size), y: y(band.gain, size))
+                    let selected = band.id == eq.selectedBand
+                    let r: CGFloat = selected ? 8 : 5
+                    let dot = Path(ellipseIn: CGRect(x: pt.x - r, y: pt.y - r, width: r * 2, height: r * 2))
+                    ctx.fill(dot, with: .color(selected ? .white : .mint))
+                    if selected { ctx.stroke(dot, with: .color(.mint), lineWidth: 3) }
+                }
+            }
+            .contentShape(.rect)
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { value in
+                    let eq = EqualizerStore.shared
+                    if eq.draggingBand == nil {
+                        // Pega o ponto mais perto do clique.
+                        let nearest = eq.bands.min { a, b in
+                            hypot(x(a.frequency, size) - value.startLocation.x, y(a.gain, size) - value.startLocation.y) <
+                            hypot(x(b.frequency, size) - value.startLocation.x, y(b.gain, size) - value.startLocation.y)
+                        }
+                        eq.draggingBand = nearest?.id
+                        eq.selectedBand = nearest?.id ?? eq.selectedBand
+                    }
+                    guard let i = eq.draggingBand, eq.bands.indices.contains(i) else { return }
+                    let f = frequency(atX: value.location.x, size)
+                    let g = ((dbRange - value.location.y / size.height * dbRange * 2) * 2).rounded() / 2
+                    eq.bands[i].frequency = min(max(f, EQ.frequencyRange.lowerBound), EQ.frequencyRange.upperBound).rounded()
+                    eq.bands[i].gain = min(max(g, EQ.gainRange.lowerBound), EQ.gainRange.upperBound)
+                }
+                .onEnded { _ in EqualizerStore.shared.draggingBand = nil })
+        }
+    }
+
+    private func drawGrid(_ ctx: GraphicsContext, _ size: CGSize) {
+        let gridColor = Color.secondary.opacity(0.25)
+        for db in stride(from: -12.0, through: 12.0, by: 6.0) {
+            var p = Path()
+            p.move(to: CGPoint(x: 0, y: y(db, size)))
+            p.addLine(to: CGPoint(x: size.width, y: y(db, size)))
+            ctx.stroke(p, with: .color(db == 0 ? Color.secondary.opacity(0.5) : gridColor), lineWidth: db == 0 ? 1 : 0.5)
+            ctx.draw(Text(EQFormat.gain(db)).font(.system(size: 9)).foregroundStyle(.secondary),
+                     at: CGPoint(x: 4, y: y(db, size) - 7), anchor: .leading)
+        }
+        for f in [50.0, 100, 200, 500, 1_000, 2_000, 5_000, 10_000] {
+            var p = Path()
+            p.move(to: CGPoint(x: x(f, size), y: 0))
+            p.addLine(to: CGPoint(x: x(f, size), y: size.height))
+            ctx.stroke(p, with: .color(gridColor), lineWidth: 0.5)
+            ctx.draw(Text(EQFormat.frequency(f)).font(.system(size: 9)).foregroundStyle(.secondary),
+                     at: CGPoint(x: x(f, size) + 3, y: size.height - 6), anchor: .leading)
+        }
+    }
+
+    private func x(_ f: Double, _ size: CGSize) -> CGFloat {
+        let lo = log10(EQ.frequencyRange.lowerBound), hi = log10(EQ.frequencyRange.upperBound)
+        return CGFloat((log10(max(f, 1)) - lo) / (hi - lo)) * size.width
+    }
+
+    private func y(_ db: Double, _ size: CGSize) -> CGFloat {
+        CGFloat((dbRange - min(max(db, -dbRange), dbRange)) / (dbRange * 2)) * size.height
+    }
+
+    private func frequency(atX px: CGFloat, _ size: CGSize) -> Double {
+        let lo = log10(EQ.frequencyRange.lowerBound), hi = log10(EQ.frequencyRange.upperBound)
+        return pow(10, lo + Double(px / max(size.width, 1)) * (hi - lo))
+    }
+}
+
+// MARK: - 15 bandas
+
+private struct EQBandsCard: View {
+    var body: some View {
+        let eq = EqualizerStore.shared
+        GlassCard(title: L("Bandas"), symbol: "slider.vertical.3", tint: .mint) {
+            HStack(alignment: .top, spacing: 4) {
+                ForEach(eq.bands) { band in
+                    let selected = band.id == eq.selectedBand
+                    VStack(spacing: 8) {
+                        Text(EQFormat.gain(band.gain))
+                            .font(.caption2.monospacedDigit().weight(.semibold))
+                            .foregroundStyle(band.gain == 0 ? .secondary : .primary)
+                        VerticalSlider(value: Binding(get: { band.gain },
+                                                      set: { v in
+                                                          eq.selectedBand = band.id
+                                                          if eq.bands.indices.contains(band.id) { eq.bands[band.id].gain = v }
+                                                      }),
+                                       range: EQ.gainRange, step: 0.5)
+                            .frame(height: 170)
+                        Image(systemName: band.type.symbol)
+                            .font(.system(size: 9))
+                            .foregroundStyle(.secondary)
+                            .opacity(band.type == .peak ? 0 : 1)
+                        Text(EQFormat.frequency(band.frequency))
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(selected ? .primary : .secondary)
+                    }
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity)
+                    .background(selected ? Color.mint.opacity(0.15) : .clear, in: .rect(cornerRadius: 12))
+                    .contentShape(.rect)
+                    .onTapGesture { eq.selectedBand = band.id }
+                }
+            }
+            Text(L("Clique duas vezes num controle para zerar a banda."))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Controle deslizante vertical com o preenchimento partindo do zero.
+struct VerticalSlider: View {
+    @Binding var value: Double
+    var range: ClosedRange<Double>
+    var step: Double = 0
+
+    var body: some View {
+        GeometryReader { geo in
+            let h = geo.size.height
+            let span = range.upperBound - range.lowerBound
+            let pos = { (v: Double) in CGFloat((range.upperBound - v) / span) * h }
+            let zeroY = pos(min(max(0, range.lowerBound), range.upperBound))
+            let valueY = pos(value)
+            ZStack(alignment: .top) {
+                Capsule().fill(Color.secondary.opacity(0.22)).frame(width: 5)
+                Capsule().fill(Color.mint)
+                    .frame(width: 5, height: abs(valueY - zeroY))
+                    .offset(y: min(valueY, zeroY))
+                Circle()
+                    .fill(.white)
+                    .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
+                    .frame(width: 16, height: 16)
+                    .offset(y: valueY - 8)
+            }
+            .frame(width: geo.size.width, height: h)
+            .contentShape(.rect)
+            .gesture(DragGesture(minimumDistance: 0).onChanged { g in
+                var v = range.upperBound - Double(g.location.y / max(h, 1)) * span
+                if step > 0 { v = (v / step).rounded() * step }
+                value = min(max(v, range.lowerBound), range.upperBound)
+            })
+            .onTapGesture(count: 2) { value = 0 }
+        }
+    }
+}
+
+// MARK: - Banda selecionada
+
+private struct EQBandEditorCard: View {
+    var body: some View {
+        @Bindable var eq = EqualizerStore.shared
+        let i = min(max(eq.selectedBand, 0), eq.bands.count - 1)
+        GlassCard(title: L("Banda %@", "\(i + 1)"), symbol: "dial.medium", tint: .mint,
+                  trailing: AnyView(Button(L("Restaurar banda")) { eq.resetBand(i) }.buttonStyle(.glass))) {
+            if eq.bands.indices.contains(i) {
+                Picker(L("Tipo"), selection: $eq.bands[i].type) {
+                    ForEach(EQFilterType.allCases) { t in
+                        Label(t.title, systemImage: t.symbol).tag(t)
+                    }
+                }
+                .pickerStyle(.segmented)
+
+                Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 12) {
+                    GridRow {
+                        Text(L("Frequência"))
+                        Slider(value: Binding(get: { log10(eq.bands[i].frequency) },
+                                              set: { eq.bands[i].frequency = pow(10, $0).rounded() }),
+                               in: log10(EQ.frequencyRange.lowerBound)...log10(EQ.frequencyRange.upperBound))
+                        Text(EQFormat.frequency(eq.bands[i].frequency) + " Hz")
+                            .monospacedDigit().frame(width: 80, alignment: .trailing)
+                    }
+                    GridRow {
+                        Text(L("Ganho"))
+                        Slider(value: $eq.bands[i].gain, in: EQ.gainRange, step: 0.5)
+                        Text(EQFormat.gain(eq.bands[i].gain) + " dB")
+                            .monospacedDigit().frame(width: 80, alignment: .trailing)
+                    }
+                    GridRow {
+                        Text(L("Largura (Q)"))
+                        Slider(value: $eq.bands[i].q, in: EQ.qRange)
+                        Text(String(format: "%.2f", eq.bands[i].q))
+                            .monospacedDigit().frame(width: 80, alignment: .trailing)
+                    }
+                }
+                .font(.callout)
+                Text(L("Q baixo afeta uma faixa larga de frequências; Q alto, uma faixa estreita."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+}

@@ -33,6 +33,7 @@ App nativo para macOS 26+ (SwiftUI + Liquid Glass) que mostra informações que 
 | Aviso de conexão | Pop-up de Liquid Glass no alto da tela, com bateria, ao conectar ou desconectar um fone | Notificações de conexão do IOBluetooth |
 | Ruído | Cancelamento / Transparência / Adaptativo (e Desligado, se ativado nos ajustes dos AirPods) | Menu de Som da Central de Controle, via Acessibilidade; modo atual lido do log do `bluetoothd` |
 | Técnico | Firmware, IDs de fabricante e produto, números de série, perfis, chip e firmware do Bluetooth do Mac | `system_profiler` |
+| Equalizador | Equalizador paramétrico de 15 bandas (pico, prateleira de graves e de agudos; frequência, ganho e Q por banda) para todo o som do Mac, com curva arrastável, 11 pré-definições, pré-amplificação e perfis salvos | *Process tap* do Core Audio (macOS 14.2+) |
 
 Também tem um ícone na barra de menus com bateria, modo de ruído e volume. Fechar a janela mantém o app rodando ali, fora do Dock; para encerrar, use **Sair** nesse painel.
 
@@ -43,6 +44,7 @@ Também tem um ícone na barra de menus com bateria, modo de ruído e volume. Fe
 3. O app não é autenticado pela Apple (isso exige uma conta paga de desenvolvedor), então o macOS bloqueia na primeira vez. Abra uma vez, vá em **Ajustes do Sistema › Privacidade e Segurança** e clique em **Abrir Mesmo Assim**.
 4. Quando o app pedir acesso ao Bluetooth, clique em **Permitir**.
 5. Para trocar o modo de ruído dos AirPods, ative o BTPhone Info em **Ajustes do Sistema › Privacidade e Segurança › Acessibilidade**. O resto funciona sem isso.
+6. Na primeira vez que você ligar o equalizador, o macOS pede a permissão de **Gravação de Áudio do Sistema**. Sem ela, o resto funciona normalmente.
 
 Precisa do macOS 26 ou mais novo, em Apple Silicon ou Intel.
 
@@ -57,6 +59,7 @@ defaults delete app.foneglass.FoneGlass
 ## Privacidade
 
 - Nada sai do seu Mac: o app não faz conexões de rede. Os únicos links que ele abre são os botões de PayPal e GitHub da aba Sobre, no seu navegador.
+- O equalizador só passa o som do Mac pelos filtros, na memória, e devolve direto para a saída atual; nada é gravado nem salvo.
 - Endereços Bluetooth e números de série só aparecem na tela e nunca são gravados em disco.
 - O app salva só os ajustes e o último modo de ruído visto para cada **modelo** de fone (por exemplo, AirPods Pro), não para cada aparelho.
 

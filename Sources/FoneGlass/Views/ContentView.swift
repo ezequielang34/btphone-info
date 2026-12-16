@@ -6,13 +6,16 @@ struct ContentView: View {
 
     var body: some View {
         @Bindable var store = store
+        @Bindable var settings = AppSettings.shared
         NavigationSplitView {
             Sidebar()
                 .navigationSplitViewColumnWidth(min: 230, ideal: 260, max: 320)
         } detail: {
             ZStack {
                 AmbientBackground(accent: store.selected?.kind.accent ?? .indigo)
-                if !store.bluetoothOn {
+                if settings.mainTab == .equalizer {
+                    EqualizerView()
+                } else if !store.bluetoothOn {
                     EmptyStateView(symbol: "bluetooth.slash", title: L("Bluetooth desligado"),
                                    text: L("Ligue o Bluetooth para ver seus fones."))
                 } else if let device = store.selected {
@@ -34,7 +37,20 @@ struct ContentView: View {
             }
             .animation(.bouncy, value: store.message)
         }
+        .onChange(of: store.selectedID) { _, _ in
+            // Escolher um fone na barra lateral volta para a aba Fones.
+            if settings.mainTab == .equalizer && !store.devices.isEmpty { settings.mainTab = .devices }
+        }
         .toolbar {
+            ToolbarItem(placement: .principal) {
+                Picker(L("Seção"), selection: $settings.mainTab) {
+                    Label(L("Fones"), systemImage: "headphones").tag(AppSettings.MainTab.devices)
+                    Label(L("Equalizador"), systemImage: "slider.vertical.3").tag(AppSettings.MainTab.equalizer)
+                }
+                .pickerStyle(.segmented)
+                .labelStyle(.titleAndIcon)
+                .fixedSize()
+            }
             ToolbarItemGroup(placement: .primaryAction) {
                 Toggle(isOn: $store.showOtherDevices) {
                     Label(L("Mostrar todos os dispositivos"), systemImage: "rectangle.stack")

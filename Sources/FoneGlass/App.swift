@@ -42,6 +42,7 @@ struct FoneGlassApp: App {
         popup = ConnectionPopupController(store: store)
         MenuWindowStyler.install()
         DockController.install()
+        _ = EqualizerStore.shared   // religa o equalizador se ele estava ligado
         #if DEBUG
         if CommandLine.arguments.contains("--test-popup") {
             // Diagnóstico: mostra o aviso de conexão e depois o de desconexão.
