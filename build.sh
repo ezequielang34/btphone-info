@@ -40,6 +40,13 @@ cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 # Pastas de idioma: avisam ao macOS quais idiomas o app tem, para os menus do sistema.
 for lang in pt-BR en es; do mkdir -p "$APP/Contents/Resources/$lang.lproj"; done
 
+# Ponte da mídia em reprodução (pop-up "Tocando agora"); veja Helpers/NowPlayingBridge.m.
+ARCHS=(-arch "$(uname -m)")
+[ "$MODE" = "dist" ] && ARCHS=(-arch arm64 -arch x86_64)
+mkdir -p "$APP/Contents/Frameworks"
+clang -dynamiclib -fobjc-arc -O2 "${ARCHS[@]}" -mmacosx-version-min=14.0 -framework Foundation \
+    Helpers/NowPlayingBridge.m -o "$APP/Contents/Frameworks/NowPlayingBridge.dylib"
+
 BUNDLE_ID="app.foneglass.FoneGlass"
 CERT_NAME="BTPhone Info Local Signing"
 IDENTITY="-"
@@ -47,6 +54,7 @@ if [ "$MODE" != "dist" ]; then
     CERT_SHA1="$(security find-certificate -c "$CERT_NAME" -Z 2>/dev/null | awk '/SHA-1/ {print $3}' | head -1)"
     [ -n "$CERT_SHA1" ] && IDENTITY="$CERT_SHA1"
 fi
+codesign --force --sign "$IDENTITY" --timestamp=none "$APP/Contents/Frameworks/NowPlayingBridge.dylib"
 codesign --force --sign "$IDENTITY" --identifier "$BUNDLE_ID" --options runtime --timestamp=none "$APP"
 if [ "$IDENTITY" = "-" ]; then echo "Assinatura: ad-hoc"; else echo "Assinatura: $CERT_NAME"; fi
 codesign --verify --strict "$APP"

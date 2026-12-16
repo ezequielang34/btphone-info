@@ -9,6 +9,7 @@ struct FoneGlassApp: App {
     private let store: BluetoothStore
     private let popup: ConnectionPopupController
     private let volumePopup: VolumePopupController
+    private let mediaPopup: MediaPopupController
 
     init() {
         BatteryProbe.runIfRequested()
@@ -42,6 +43,7 @@ struct FoneGlassApp: App {
         store = BluetoothStore()
         popup = ConnectionPopupController(store: store)
         volumePopup = VolumePopupController(store: store)
+        mediaPopup = MediaPopupController()
         MenuWindowStyler.install()
         DockController.install()
         _ = EqualizerStore.shared   // religa o equalizador se ele estava ligado

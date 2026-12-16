@@ -1,0 +1,193 @@
+import SwiftUI
+import AppKit
+
+/// Pop-up "Tocando agora", no mesmo estilo e lugar do aviso de conexão:
+/// aparece ao trocar de música e ao pausar ou voltar a tocar (só apps de música).
+@MainActor
+final class MediaPopupController {
+    private var panel: NSPanel?
+    private let model = MediaPopupModel()
+    private var hideTask: Task<Void, Never>?
+
+    init() {
+        NowPlayingWatcher.shared.onChange = { [weak self] track, artwork, event in
+            guard AppSettings.shared.showMediaPopup else { return }
+            self?.show(track, artwork: artwork, event: event)
+        }
+        NowPlayingWatcher.shared.setEnabled(AppSettings.shared.showMediaPopup)
+    }
+
+    func show(_ track: NowPlayingWatcher.Track, artwork: NSImage?, event: NowPlayingWatcher.Event) {
+        if event == .artwork {
+            // Capa que chegou depois: só atualiza o pop-up se ele ainda mostra a mesma música.
+            guard panel?.isVisible == true, model.title == track.title else { return }
+            withAnimation(.easeOut(duration: 0.2)) { model.artwork = artwork }
+            return
+        }
+        hideTask?.cancel()
+        model.title = track.title
+        model.artist = track.artist
+        model.album = track.album
+        model.playing = track.playing
+        model.app = NowPlayingWatcher.appName(track.bundle)
+        model.artwork = artwork
+
+        let panel = self.panel ?? makePanel()
+        self.panel = panel
+        position(panel)
+        if !panel.isVisible {
+            model.visible = false
+            panel.alphaValue = 0
+            panel.orderFrontRegardless()
+        }
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.2
+            panel.animator().alphaValue = 1
+        }
+        withAnimation(.spring(response: 0.45, dampingFraction: 0.75)) { model.visible = true }
+
+        hideTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(event == .newTrack ? 3.5 : 2.2))
+            guard !Task.isCancelled else { return }
+            self?.hide()
+        }
+    }
+
+    func hide() {
+        hideTask?.cancel()
+        guard let panel, panel.isVisible else { return }
+        withAnimation(.easeIn(duration: 0.2)) { model.visible = false }
+        NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = 0.25
+            panel.animator().alphaValue = 0
+        }, completionHandler: {
+            Task { @MainActor in
+                if !self.model.visible { panel.orderOut(nil) }
+            }
+        })
+    }
+
+    private func makePanel() -> NSPanel {
+        let panel = NSPanel(contentRect: NSRect(origin: .zero, size: Self.size),
+                            styleMask: [.borderless, .nonactivatingPanel],
+                            backing: .buffered, defer: false)
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.level = .statusBar
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        panel.isMovable = false
+        panel.hidesOnDeactivate = false
+        panel.becomesKeyOnlyIfNeeded = true
+
+        let host = NSHostingView(rootView: MediaPopupView(model: model, onTap: { [weak self] in self?.hide() }))
+        host.frame = NSRect(origin: .zero, size: Self.size)
+        panel.contentView = host
+        return panel
+    }
+
+    /// Mesmo lugar do aviso de conexão: centro da tela onde está o cursor, perto do topo.
+    private func position(_ panel: NSPanel) {
+        let mouse = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
+        guard let area = screen?.visibleFrame else { return }
+        let x = area.midX - Self.size.width / 2
+        let y = area.maxY - Self.size.height - max(24, area.height * 0.08)
+        panel.setFrame(NSRect(x: x, y: y, width: Self.size.width, height: Self.size.height), display: true)
+    }
+
+    static let size = CGSize(width: 460, height: 220)
+}
+
+@MainActor @Observable
+final class MediaPopupModel {
+    var title = ""
+    var artist = ""
+    var album = ""
+    var app = ""
+    var playing = true
+    var artwork: NSImage?
+    var visible = false
+}
+
+private struct MediaPopupView: View {
+    let model: MediaPopupModel
+    let onTap: () -> Void
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        HStack(spacing: 16) {
+            cover
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 5) {
+                    Image(systemName: model.playing ? "play.fill" : "pause.fill")
+                        .contentTransition(.symbolEffect(.replace))
+                    Text(model.playing ? L("Tocando") : L("Pausado"))
+                    if !model.app.isEmpty {
+                        Text("·")
+                        Text(model.app).lineLimit(1)
+                    }
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.bottom, 2)
+
+                Text(model.title)
+                    .font(.headline)
+                    .lineLimit(1)
+                if !model.artist.isEmpty {
+                    Text(model.artist)
+                        .font(.subheadline)
+                        .lineLimit(1)
+                }
+                if !model.album.isEmpty {
+                    Text(model.album)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(14)
+        .padding(.trailing, 6)
+        .frame(width: 380)
+        .appGlass(.popup, in: .rect(cornerRadius: 26))
+        .shadow(color: .black.opacity(scheme == .dark ? 0.35 : 0.18), radius: 20, y: 8)
+        .scaleEffect(model.visible ? 1 : 0.85, anchor: .top)
+        .offset(y: model.visible ? 0 : -14)
+        .opacity(model.visible ? 1 : 0)
+        .padding(.top, 20)
+        .contentShape(.rect(cornerRadius: 26))
+        .onTapGesture(perform: onTap)
+        .frame(width: MediaPopupController.size.width, height: MediaPopupController.size.height, alignment: .top)
+    }
+
+    private var cover: some View {
+        ZStack {
+            if let art = model.artwork {
+                Image(nsImage: art)
+                    .resizable()
+                    .interpolation(.high)
+                    .aspectRatio(contentMode: .fill)
+            } else {
+                LinearGradient(colors: [.pink, .purple], startPoint: .topLeading, endPoint: .bottomTrailing)
+                Image(systemName: "music.note")
+                    .font(.system(size: 28, weight: .semibold))
+                    .foregroundStyle(.white)
+            }
+        }
+        .frame(width: 76, height: 76)
+        .clipShape(.rect(cornerRadius: 12))
+        .overlay {
+            // Pausado: a capa escurece um pouco, com o símbolo de pausa por cima.
+            if !model.playing {
+                RoundedRectangle(cornerRadius: 12).fill(.black.opacity(0.35))
+                Image(systemName: "pause.fill")
+                    .font(.system(size: 24, weight: .bold))
+                    .foregroundStyle(.white)
+            }
+        }
+        .shadow(color: .black.opacity(0.25), radius: 6, y: 3)
+    }
+}

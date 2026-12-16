@@ -217,6 +217,18 @@ struct SettingsView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .toggleStyle(.switch)
+
+            Divider()
+
+            Toggle(isOn: $settings.showMediaPopup) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L("Aviso de música"))
+                    Text(L("Mostra a capa, a música, o artista e o álbum ao trocar de faixa, pausar ou voltar a tocar no Spotify, Apple Music e outros apps de música."))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .toggleStyle(.switch)
         }
     }
 }

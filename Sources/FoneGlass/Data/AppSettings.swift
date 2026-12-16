@@ -61,6 +61,13 @@ final class AppSettings {
         didSet { defaults.set(showVolumePopup, forKey: "showVolumePopup") }
     }
 
+    var showMediaPopup: Bool {
+        didSet {
+            defaults.set(showMediaPopup, forKey: "showMediaPopup")
+            NowPlayingWatcher.shared.setEnabled(showMediaPopup)
+        }
+    }
+
     /// Estado real do item de login no sistema (pode ser mudado também em Ajustes do Sistema).
     private(set) var launchAtLogin = false
     private(set) var launchAtLoginNeedsApproval = false
@@ -74,6 +81,7 @@ final class AppSettings {
         transparency = defaults.object(forKey: "transparency") as? Double ?? 0.4
         showConnectionPopup = defaults.object(forKey: "showConnectionPopup") as? Bool ?? true
         showVolumePopup = defaults.object(forKey: "showVolumePopup") as? Bool ?? true
+        showMediaPopup = defaults.object(forKey: "showMediaPopup") as? Bool ?? true
         refreshLaunchAtLogin()
     }
 
