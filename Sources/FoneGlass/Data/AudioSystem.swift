@@ -199,6 +199,15 @@ enum AudioSystem {
         return result
     }
 
+    /// Saídas que podem virar a saída do Mac, com o identificador do Core Audio (para o menu de saída).
+    static func outputChoices() -> [(id: AudioDeviceID, device: OutputDevice)] {
+        var result: [(id: AudioDeviceID, device: OutputDevice)] = []
+        for id in deviceIDs() {
+            if let d = outputDevice(id), !result.contains(where: { $0.device.key == d.key }) { result.append((id, d)) }
+        }
+        return result
+    }
+
     static func currentOutputDevice() -> OutputDevice? {
         defaultDevice(output: true).flatMap(outputDevice)
     }

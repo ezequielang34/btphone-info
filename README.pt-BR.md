@@ -46,7 +46,7 @@ App nativo para macOS 26+ (SwiftUI + Liquid Glass) que mostra informações que 
 | Fones com fio | Fones no P2 ou no USB aparecem junto com os Bluetooth, com amostragem, formato, latência, microfone, volume, balanço e o pop-up de conexão, além da escolha de taxa de amostragem e de bits; o que é só do Bluetooth (bateria, codec, sinal) não aparece | CoreAudio (tipo de transporte e de terminal) |
 | Atualizações | Consulta as releases do projeto no GitHub ao abrir e a cada 6 horas; quando há versão nova, oferece baixar agora ou depois e instala sozinho, depois de conferir o SHA-256 e a assinatura do arquivo | API de Releases do GitHub |
 
-Também tem um ícone na barra de menus cujo painel mostra o fone que é a saída de som atual, com bateria, modo de ruído e volume. Fechar a janela mantém o app rodando ali, fora do Dock; para encerrar, use **Sair** nesse painel.
+Também tem um ícone na barra de menus cujo painel tem um menu para escolher a saída de som e mostra o fone que é a saída atual, com bateria, modo de ruído e volume. Fechar a janela mantém o app rodando ali, fora do Dock; para encerrar, use **Sair** nesse painel.
 
 ## Instalar
 

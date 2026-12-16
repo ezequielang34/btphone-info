@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import CoreAudio
 
 struct MenuBarPanel: View {
     @Environment(BluetoothStore.self) private var store
@@ -13,6 +14,8 @@ struct MenuBarPanel: View {
                 Spacer()
                 if store.isProbing { ProgressView().controlSize(.small) }
             }
+
+            OutputPicker()
 
             // Só o dispositivo por onde o som está saindo; os outros ficam na janela principal.
             if let output = store.currentOutputHeadphone {
@@ -70,6 +73,41 @@ struct MenuBarPanel: View {
         .padding(10)
         .containerBackground(.clear, for: .window)
         .background(TransparentWindow())
+    }
+}
+
+/// Menu em lista para escolher por onde o som do Mac sai.
+private struct OutputPicker: View {
+    @Environment(BluetoothStore.self) private var store
+
+    var body: some View {
+        let choices = AudioSystem.outputChoices()
+        let current = store.outputDeviceID
+        HStack(spacing: 10) {
+            Label(L("Saída"), systemImage: "speaker.wave.2.fill")
+                .font(.callout.weight(.medium))
+                .foregroundStyle(.secondary)
+            Spacer(minLength: 8)
+            Picker(L("Saída"), selection: Binding(get: { current }, set: { store.selectOutput($0) })) {
+                ForEach(choices, id: \.id) { choice in
+                    Label(choice.device.name, systemImage: symbol(for: choice))
+                        .tag(choice.id)
+                }
+                if !choices.contains(where: { $0.id == current }) {
+                    // A saída atual não está na lista (por exemplo, oculta): evita um menu sem seleção.
+                    Text(AudioSystem.currentOutputDevice()?.name ?? "—").tag(current)
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .fixedSize()
+            .help(L("Escolha por onde o som do Mac sai"))
+        }
+    }
+
+    /// Ícone do fone (AirPods, Beats…) quando o app o conhece; senão, o do tipo de saída.
+    private func symbol(for choice: (id: AudioDeviceID, device: AudioSystem.OutputDevice)) -> String {
+        store.connectedAudio.first { $0.audio?.outputID == choice.id }?.kind.symbol ?? choice.device.symbol
     }
 }
 

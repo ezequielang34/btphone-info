@@ -26,6 +26,9 @@ final class BluetoothStore {
     var otherDevices: [HeadphoneDevice] { devices.filter { !$0.kind.isAudio } }
     var connectedAudio: [HeadphoneDevice] { audioDevices.filter(\.isConnected) }
 
+    /// Saída de som atual do Mac (identificador do Core Audio), atualizada a cada leitura.
+    var outputDeviceID: AudioDeviceID = 0
+
     /// Fone conectado por onde o som do Mac está saindo agora.
     var currentOutputHeadphone: HeadphoneDevice? { connectedAudio.first { $0.audio?.isDefaultOutput == true } }
 
@@ -106,6 +109,8 @@ final class BluetoothStore {
     func refreshFast() {
         let trusted = ControlCenterBridge.isTrusted
         if trusted != accessibilityTrusted { accessibilityTrusted = trusted }
+        let output = AudioSystem.defaultDevice(output: true) ?? 0
+        if output != outputDeviceID { outputDeviceID = output }
         let paired = (IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice]) ?? []
         var result: [HeadphoneDevice] = []
         var newHandles: [String: IOBluetoothDevice] = [:]
@@ -440,6 +445,19 @@ final class BluetoothStore {
             try? await Task.sleep(for: .milliseconds(400))
             self?.refreshFast()
         }
+    }
+
+    /// Troca a saída do Mac para qualquer dispositivo (fone, alto-falantes, monitor…).
+    func selectOutput(_ deviceID: AudioDeviceID) {
+        guard AudioSystem.setDefaultDevice(deviceID, output: true) else { return }
+        outputDeviceID = deviceID
+        var updated = devices
+        for i in updated.indices where updated[i].audio != nil {
+            let isOutput = updated[i].audio?.outputID == deviceID
+            updated[i].audio?.isDefaultOutput = isOutput
+        }
+        devices = updated
+        refreshSoon()
     }
 
     func makeDefaultOutput(_ id: String) {
