@@ -34,7 +34,7 @@ A native app for macOS 26+ (SwiftUI + Liquid Glass) that shows the information m
 | Noise control | Noise Cancellation / Transparency / Adaptive (and Off, if enabled in the AirPods settings) | Control Center Sound menu, through Accessibility; current mode read from the `bluetoothd` log |
 | Technical | Firmware, vendor and product IDs, serial numbers, profiles, the Mac's Bluetooth chip and firmware | `system_profiler` |
 
-There is also a menu bar icon with battery, noise mode and volume.
+There is also a menu bar icon with battery, noise mode and volume. Closing the window keeps the app running there, out of the Dock; use **Quit** in that panel to exit.
 
 ## Install
 

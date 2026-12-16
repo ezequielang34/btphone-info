@@ -40,6 +40,7 @@ struct FoneGlassApp: App {
         store = BluetoothStore()
         popup = ConnectionPopupController(store: store)
         MenuWindowStyler.install()
+        DockController.install()
         #if DEBUG
         if CommandLine.arguments.contains("--test-popup") {
             // Diagnóstico: mostra o aviso de conexão e depois o de desconexão.
