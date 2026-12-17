@@ -29,6 +29,9 @@ final class NowPlayingWatcher {
     private var buffer = Data()
     private var latest: Track?
     private var shown: Track?
+    /// Último estado visto de um app de música, para reconhecer quando o "Tocando agora"
+    /// só volta para ele (ex.: ao fechar a aba do navegador) sem nada mudar na música.
+    private var lastMusic: Track?
     private var hasBaseline = false
     private var evaluateTask: Task<Void, Never>?
     private var artworks: [String: NSImage] = [:]
@@ -83,6 +86,7 @@ final class NowPlayingWatcher {
         buffer.removeAll()
         latest = nil
         shown = nil
+        lastMusic = nil
     }
 
     /// A ponte caiu: tenta de novo algumas vezes, com intervalo crescente.
@@ -146,9 +150,16 @@ final class NowPlayingWatcher {
         guard let track = latest else { return }
         defer { shown = track }
         guard Self.isMusicApp(track.bundle), !track.title.isEmpty else { return }
+        let previousMusic = lastMusic
+        lastMusic = track
         let artwork = track.artworkKey.flatMap { artworks[$0] }
         guard let before = shown, before.bundle == track.bundle else {
-            onChange?(track, artwork, track.playing ? .newTrack : .paused)
+            // O "Tocando agora" mudou de app. Isso acontece sozinho quando outro app para
+            // ou fecha (uma aba do navegador, um vídeo) e o macOS volta a mostrar o app de
+            // música, pausado. Só avisa se a música começou a tocar de fato agora.
+            guard track.playing else { return }
+            if let prev = previousMusic, prev.sameSong(as: track), prev.playing { return }
+            onChange?(track, artwork, .newTrack)
             return
         }
         if !before.sameSong(as: track) {
@@ -159,6 +170,23 @@ final class NowPlayingWatcher {
             onChange?(track, artwork, .artwork)
         }
     }
+
+    #if DEBUG
+    /// Diagnóstico: passa uma sequência de estados do "Tocando agora" e devolve os avisos que sairiam.
+    func simulate(_ steps: [[String: Any]]) async -> [String] {
+        var fired: [String] = []
+        let saved = onChange
+        onChange = { t, _, e in fired.append("\(t.bundle) \(t.title) \(e)") }
+        hasBaseline = false; shown = nil; latest = nil; lastMusic = nil
+        for step in steps {
+            handle(step)
+            try? await Task.sleep(for: .milliseconds(400))
+            fired.append("-- depois de: \(step["bundle"] ?? "") \(step["title"] ?? "") playing=\(step["playing"] ?? false)")
+        }
+        onChange = saved
+        return fired
+    }
+    #endif
 
     /// Nome do app (ex.: "Spotify"), pelo próprio pacote instalado.
     static func appName(_ bundle: String) -> String {

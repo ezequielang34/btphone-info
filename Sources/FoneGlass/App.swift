@@ -83,6 +83,26 @@ struct FoneGlassApp: App {
                 }
             }
         }
+        if CommandLine.arguments.contains("--test-nowplaying") {
+            // Diagnóstico: Spotify tocando, pausa, navegador toca, aba fecha, Spotify volta a tocar.
+            Task { @MainActor in
+                let sp = "com.spotify.client", br = "com.google.Chrome"
+                let steps: [[String: Any]] = [
+                    ["bundle": sp, "title": "Be Alone", "artist": "A", "album": "X", "playing": true],
+                    ["bundle": sp, "title": "Be Alone", "artist": "A", "album": "X", "playing": false],
+                    ["bundle": br, "title": "Vídeo", "artist": "", "album": "", "playing": true],
+                    ["bundle": br, "title": "Vídeo", "artist": "", "album": "", "playing": false],
+                    ["bundle": sp, "title": "Be Alone", "artist": "A", "album": "X", "playing": false],
+                    ["bundle": sp, "title": "Be Alone", "artist": "A", "album": "X", "playing": true],
+                    ["bundle": br, "title": "Vídeo", "artist": "", "album": "", "playing": true],
+                    ["bundle": sp, "title": "Be Alone", "artist": "A", "album": "X", "playing": true],
+                    ["bundle": sp, "title": "Outra", "artist": "A", "album": "X", "playing": true],
+                ]
+                let out = await NowPlayingWatcher.shared.simulate(steps)
+                try? out.joined(separator: "\n").write(toFile: NSHomeDirectory() + "/Library/Caches/btphone-nowplaying-test.txt", atomically: true, encoding: .utf8)
+                NSApp.terminate(nil)
+            }
+        }
         if CommandLine.arguments.contains("--open-menu") {
             // Diagnóstico: abre o painel da barra de menus (e, com --open-list, a lista de saídas).
             Task { @MainActor in
