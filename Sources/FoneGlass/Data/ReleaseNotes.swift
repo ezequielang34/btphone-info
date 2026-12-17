@@ -30,6 +30,16 @@ struct VersionNotes: Identifiable, Sendable {
 
 enum ReleaseNotes {
     static let all: [VersionNotes] = [
+        VersionNotes(version: "1.1.1", build: "9", items: [
+            .init(kind: .improved,
+                  pt: "O app avisa e se atualiza sozinho também quando sai um build novo da mesma versão, com correções; o aviso mostra a versão e o build.",
+                  en: "The app also notifies you and updates itself when a new build of the same version comes out with fixes; the notice shows the version and build.",
+                  es: "La app también avisa y se actualiza sola cuando sale una nueva compilación de la misma versión con correcciones; el aviso muestra la versión y la compilación."),
+            .init(kind: .improved,
+                  pt: "O atraso do equalizador mostrado na aba Perfil e na latência de saída agora é medido a cada ciclo de áudio, incluindo a margem de segurança da saída.",
+                  en: "The equalizer delay shown in the Profile card and in the output latency is now measured on every audio cycle, including the output's safety margin.",
+                  es: "El retardo del ecualizador que se muestra en la tarjeta Perfil y en la latencia de salida ahora se mide en cada ciclo de audio, incluido el margen de seguridad de la salida."),
+        ]),
         VersionNotes(version: "1.1", build: "8", items: [
             .init(kind: .improved,
                   pt: "O equalizador adiciona metade da latência de antes: cerca de 11 ms no Bluetooth, contra 23 ms.",
