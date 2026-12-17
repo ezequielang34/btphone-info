@@ -30,7 +30,11 @@ struct VersionNotes: Identifiable, Sendable {
 
 enum ReleaseNotes {
     static let all: [VersionNotes] = [
-        VersionNotes(version: "1.1.1", build: "11", items: [
+        VersionNotes(version: "1.1.1", build: "12", items: [
+            .init(kind: .fixed,
+                  pt: "A sombra dos pop-ups não é mais cortada em cima numa linha reta.",
+                  en: "The pop-up shadow is no longer cut off in a straight line at the top.",
+                  es: "La sombra de las ventanas emergentes ya no se corta arriba en línea recta."),
             .init(kind: .improved,
                   pt: "No tema claro, o fundo do app é um branco chapado (#F6F6F6), sem degradê.",
                   en: "In the light theme, the app background is a flat white (#F6F6F6), with no gradient.",

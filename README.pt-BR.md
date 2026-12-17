@@ -107,7 +107,7 @@ open "build/BTPhone Info.app" --args --test-popup AirPods  # mostra o aviso de c
 
 ## Mudanças
 
-- **1.1.1 (build 11):** fundo branco chapado (#F6F6F6) no tema claro. **Build 10:** Liquid Glass de verdade em todo o app, com uma só transparência para janela, painel e pop-ups; painel da barra de menus refeito, com lista de saídas que atualiza sozinha e conecta fones pareados; ícone da barra de menus nítido e seguindo a saída de som; sombras dos pop-ups e do painel corrigidas; builds novos da mesma versão chegam como atualização; o atraso do equalizador é medido a cada ciclo de áudio.
+- **1.1.1 (build 12):** a sombra dos pop-ups não é mais cortada em cima. **Build 11:** fundo branco chapado (#F6F6F6) no tema claro. **Build 10:** Liquid Glass de verdade em todo o app, com uma só transparência para janela, painel e pop-ups; painel da barra de menus refeito, com lista de saídas que atualiza sozinha e conecta fones pareados; ícone da barra de menus nítido e seguindo a saída de som; sombras dos pop-ups e do painel corrigidas; builds novos da mesma versão chegam como atualização; o atraso do equalizador é medido a cada ciclo de áudio.
 - **1.1 (build 5):** fones com fio (P2 e USB), escolha de taxa de amostragem e formato, equalizador paramétrico de 30 bandas por dispositivo com importação do AutoEq, versão do Bluetooth do fone no card de Áudio, bateria mais estável e atualização automática (Ajustes › Atualizações). A versão 1.0 não tem o atualizador, então instale a 1.1 manualmente uma vez.
 - **1.0 (build 4):** fechar a janela mantém o app na barra de menus, fora do Dock.
 - **1.0 (build 3):** fones conectados mas sem tocar não mostram mais leituras zeradas (0 kbps, 0 dBm "Excelente") como se fossem reais.
