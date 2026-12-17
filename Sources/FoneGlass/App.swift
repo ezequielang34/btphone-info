@@ -47,6 +47,7 @@ struct FoneGlassApp: App {
         MenuBarController.install(store: store)
         DockController.install()
         _ = EqualizerStore.shared   // religa o equalizador se ele estava ligado
+        _ = SpatialAudio.shared     // religa o áudio espacial se ele estava ligado
         _ = Updater.shared          // procura versões novas no GitHub, se estiver ligado
         WhatsNew.checkOnLaunch()    // primeira abertura depois de atualizar: mostra as novidades
         #if DEBUG
@@ -67,6 +68,7 @@ struct FoneGlassApp: App {
                 if let air = store.devices.first(where: { $0.name.contains("AirPods") && $0.isConnected }) { store.selectedID = air.id }
                 switch shot {
                 case "equalizer": AppSettings.shared.mainTab = .equalizer
+                case "spatial": AppSettings.shared.mainTab = .spatial
                 case "panel": MenuBarController.shared?.open()
                 case "media":
                     mediaPopup.show(.init(bundle: "com.spotify.client", title: "Teste", artist: "Artista", album: "Álbum",
@@ -81,6 +83,32 @@ struct FoneGlassApp: App {
                 case "whatsnew": WhatsNew.showCurrent()
                 default: AppSettings.shared.mainTab = .devices
                 }
+            }
+        }
+        if let i = CommandLine.arguments.firstIndex(of: "--test-spatial"), i + 1 < CommandLine.arguments.count {
+            // Diagnóstico: espacializa um app por alguns segundos, mede o som e volta como estava.
+            let app = CommandLine.arguments[i + 1]
+            Task { @MainActor in
+                let sp = SpatialAudio.shared
+                let wasOn = sp.enabled, wasApps = sp.chosenApps
+                try? await Task.sleep(for: .seconds(2))
+                sp.chosenApps = [app]
+                sp.enabled = true
+                var log = ""
+                for s in 1...6 {
+                    try? await Task.sleep(for: .seconds(1))
+                    let r = sp.render
+                    log += "t=\(s)s status=\(sp.status) calls=\(r.debugCalls) in=\(r.debugInPeak) out=\(r.debugOutPeak) err=\(r.debugRenderError) tapped=\(sp.tappedProcesses)\n"
+                    r.debugInPeak = 0; r.debugOutPeak = 0
+                }
+                sp.headTracking.toggle()
+                try? await Task.sleep(for: .seconds(1))
+                log += "headTracking trocado em execução: status=\(sp.status) calls=\(sp.render.debugCalls)\n"
+                sp.headTracking.toggle()
+                sp.enabled = wasOn
+                sp.chosenApps = wasApps
+                try? log.write(toFile: NSHomeDirectory() + "/Library/Caches/btphone-spatial-test.txt", atomically: true, encoding: .utf8)
+                NSApp.terminate(nil)
             }
         }
         if CommandLine.arguments.contains("--test-nowplaying") {

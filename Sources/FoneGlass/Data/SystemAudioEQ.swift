@@ -57,6 +57,7 @@ final class SystemAudioEQ {
     @ObservationIgnored private var sampleRate = 48_000.0
     @ObservationIgnored private var listening = false
     @ObservationIgnored private var rebuildTask: Task<Void, Never>?
+    @ObservationIgnored private var builtExclusions: [AudioObjectID] = []
     /// Avisa quando a taxa da saída muda (pelo BTPhone Info ou pela Configuração de Áudio e MIDI).
     @ObservationIgnored private var rateListener: (device: AudioObjectID, block: AudioObjectPropertyListenerBlock)?
 
@@ -99,6 +100,7 @@ final class SystemAudioEQ {
         rebuildTask?.cancel()
         teardown()
         status = .off
+        SpatialAudio.shared.syncEqualizer(from: self)
     }
 
     // MARK: Montagem
@@ -116,7 +118,11 @@ final class SystemAudioEQ {
         // O próprio app fica de fora: senão o tap capturaria (e silenciaria) o som que
         // o equalizador devolve ao fone.
         let ownProcess = CA.processObject(pid: getpid())
-        let tap = CATapDescription(stereoGlobalTapButExcludeProcesses: ownProcess == kAudioObjectUnknown ? [] : [ownProcess])
+        // Os apps que estão no áudio espacial também ficam de fora: o som deles já chega ao
+        // fone por lá (com este equalizador aplicado), e tocariam duas vezes.
+        let excluded = (ownProcess == kAudioObjectUnknown ? [] : [ownProcess]) + SpatialAudio.shared.tappedProcesses
+        builtExclusions = excluded
+        let tap = CATapDescription(stereoGlobalTapButExcludeProcesses: excluded)
         tap.uuid = UUID()
         tap.name = "BTPhone Info EQ"
         tap.isPrivate = true
@@ -221,8 +227,19 @@ final class SystemAudioEQ {
     }
 
     private func pushCoefficients() {
-        render.set(coefficients: bands.map { BiquadCoefficients(band: $0, sampleRate: sampleRate) },
-                   preampGain: pow(10, preamp / 20))
+        render.set(coefficients: currentCoefficients, preampGain: currentPreampGain)
+        SpatialAudio.shared.syncEqualizer(from: self)
+    }
+
+    var currentCoefficients: [BiquadCoefficients] { bands.map { BiquadCoefficients(band: $0, sampleRate: sampleRate) } }
+    var currentPreampGain: Double { pow(10, preamp / 20) }
+
+    /// O áudio espacial passou a capturar (ou soltou) apps: remonta para deixá-los de fora.
+    func excludedProcessesChanged() {
+        guard wanted, status != .denied else { return }
+        let own = CA.processObject(pid: getpid())
+        let now = (own == kAudioObjectUnknown ? [] : [own]) + SpatialAudio.shared.tappedProcesses
+        if now != builtExclusions { scheduleRebuild() }
     }
 
     /// Ao trocar de saída (fone conectou, desconectou ou outro foi escolhido), remonta na nova.

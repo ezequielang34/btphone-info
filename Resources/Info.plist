@@ -38,5 +38,7 @@
 	<string>O BTPhone Info lê bateria, sinal, codec e modo de cancelamento de ruído dos seus fones Bluetooth.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<key>NSMotionUsageDescription</key>
+	<string>O BTPhone Info lê o movimento da cabeça pelos AirPods para mostrar o rastreamento do áudio espacial. Nada é gravado.</string>
 </dict>
 </plist>

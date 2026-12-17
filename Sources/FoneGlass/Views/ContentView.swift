@@ -17,6 +17,8 @@ struct ContentView: View {
                 AmbientBackground(accent: store.selected?.kind.accent ?? .indigo)
                 if settings.mainTab == .equalizer {
                     EqualizerView()
+                } else if settings.mainTab == .spatial {
+                    SpatialAudioView()
                 } else if !store.bluetoothOn && store.selected?.isWired != true {
                     EmptyStateView(symbol: "bluetooth.slash", title: L("Bluetooth desligado"),
                                    text: L("Ligue o Bluetooth para ver seus fones."))
@@ -41,13 +43,14 @@ struct ContentView: View {
         }
         .onChange(of: store.selectedID) { _, _ in
             // Escolher um fone na barra lateral volta para a aba Fones.
-            if settings.mainTab == .equalizer && !store.devices.isEmpty { settings.mainTab = .devices }
+            if settings.mainTab != .devices && !store.devices.isEmpty { settings.mainTab = .devices }
         }
         .toolbar {
             ToolbarItem(placement: .principal) {
                 Picker(L("Seção"), selection: $settings.mainTab) {
                     Label(L("Fones"), systemImage: "headphones").tag(AppSettings.MainTab.devices)
                     Label(L("Equalizador"), systemImage: "slider.vertical.3").tag(AppSettings.MainTab.equalizer)
+                    Label(L("Áudio espacial"), systemImage: "rotate.3d").tag(AppSettings.MainTab.spatial)
                 }
                 .pickerStyle(.segmented)
                 .labelStyle(.titleAndIcon)

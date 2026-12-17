@@ -13,6 +13,7 @@ let package = Package(
                 .linkedFramework("IOBluetooth"),
                 .linkedFramework("CoreAudio"),
                 .linkedFramework("AudioToolbox"),
+                .linkedFramework("CoreMotion"),
             ]
         )
     ]
