@@ -83,8 +83,9 @@ private struct OutputPicker: View {
     }
 
     var body: some View {
+        let _ = ui.outputsVersion
         let choices = AudioSystem.outputChoices()
-        let current = store.outputDeviceID
+        let current = AudioSystem.defaultDevice(output: true) ?? store.outputDeviceID
         let currentName = choices.first { $0.id == current }?.device.name
             ?? AudioSystem.currentOutputDevice()?.name ?? "—"
         VStack(alignment: .leading, spacing: 6) {
@@ -120,6 +121,14 @@ private struct OutputPicker: View {
                             withAnimation(.snappy(duration: 0.25)) { expanded = false }
                         }
                     }
+                    // Fones pareados que não estão conectados (ex.: AirPods no estojo ou no
+                    // iPhone): escolher conecta e, quando o som aparecer, vira a saída.
+                    ForEach(store.audioDevices.filter { !$0.isConnected && !$0.isWired }) { device in
+                        OutputRow(name: device.name, symbol: device.kind.symbol, selected: false,
+                                  detail: store.pendingConnection.contains(device.id) ? L("Conectando…") : L("Conectar")) {
+                            store.connectAsOutput(device.id)
+                        }
+                    }
                 }
                 .padding(6)
                 .appGlass(in: .rect(cornerRadius: 16))
@@ -140,15 +149,18 @@ final class MenuPanelState {
     static let shared = MenuPanelState()
     var outputListOpen = false
     var hoveredOutput: String?
+    /// Muda quando o macOS acrescenta, tira ou troca uma saída de som: a lista se redesenha.
+    var outputsVersion = 0
 }
 
 private struct OutputRow: View {
     let name: String
     let symbol: String
     let selected: Bool
+    var detail: String? = nil
     let action: () -> Void
-    init(name: String, symbol: String, selected: Bool, action: @escaping () -> Void) {
-        self.name = name; self.symbol = symbol; self.selected = selected; self.action = action
+    init(name: String, symbol: String, selected: Bool, detail: String? = nil, action: @escaping () -> Void) {
+        self.name = name; self.symbol = symbol; self.selected = selected; self.detail = detail; self.action = action
     }
     private var ui = MenuPanelState.shared
     private var hovering: Bool { ui.hoveredOutput == name }
@@ -163,6 +175,8 @@ private struct OutputRow: View {
                 Spacer(minLength: 8)
                 if selected {
                     Image(systemName: "checkmark").font(.callout.weight(.semibold))
+                } else if let detail {
+                    Text(detail).font(.caption).foregroundStyle(.secondary)
                 }
             }
             .font(.callout)

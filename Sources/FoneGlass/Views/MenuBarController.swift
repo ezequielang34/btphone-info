@@ -66,7 +66,10 @@ final class MenuBarController: NSObject {
             var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal,
                                                      mElement: kAudioObjectPropertyElementMain)
             AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main) { [weak self] _, _ in
-                MainActor.assumeIsolated { self?.setIcon(self?.outputSymbol() ?? "headphones") }
+                MainActor.assumeIsolated {
+                    MenuPanelState.shared.outputsVersion += 1
+                    self?.setIcon(self?.outputSymbol() ?? "headphones")
+                }
             }
         }
         // O ícone é desenhado alinhado aos pixels da posição atual; se a barra o mover, redesenha.

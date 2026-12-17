@@ -15,6 +15,8 @@ final class BluetoothStore {
     var lastProbe: Date?
     var message: String?
     var pendingConnection: Set<String> = []
+    /// Fone escolhido como saída antes de estar conectado: vira a saída assim que o som dele aparecer.
+    @ObservationIgnored private var outputAfterConnect: (id: String, until: Date)?
     var accessibilityTrusted = ControlCenterBridge.isTrusted
     var switchingMode = false
 
@@ -217,6 +219,14 @@ final class BluetoothStore {
         if needsBatteryProbe { runBatteryProbe() }
         let previousDevices = devices
         if result != devices { devices = result }
+        if let want = outputAfterConnect {
+            if want.until < Date() {
+                outputAfterConnect = nil
+            } else if let out = result.first(where: { $0.id == want.id })?.audio?.outputID {
+                outputAfterConnect = nil
+                selectOutput(out)
+            }
+        }
 
         let connectedIDs = Set(result.filter { $0.isConnected && $0.kind.isAudio }.map(\.id))
         if let before = lastConnectedAudio {
@@ -531,6 +541,13 @@ final class BluetoothStore {
         guard let bt = handles[id] else { return }
         pendingConnection.insert(id)
         connector.connect(bt, id: id)
+    }
+
+    /// Escolhido na lista de saídas sem estar conectado: conecta e, quando o som dele
+    /// aparecer no Mac (até 20 s), passa a ser a saída.
+    func connectAsOutput(_ id: String) {
+        outputAfterConnect = (id, Date().addingTimeInterval(20))
+        connect(id)
     }
 
     func disconnect(_ id: String) {
