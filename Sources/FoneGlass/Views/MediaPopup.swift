@@ -157,7 +157,7 @@ private struct MediaPopupView: View {
             cover
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    // Estado em destaque: pílula colorida (verde tocando, laranja pausado).
+                    // Estado em destaque: pílula monocromática (mais apagada quando pausado).
                     HStack(spacing: 4) {
                         Image(systemName: model.playing ? "play.fill" : "pause.fill")
                             .font(.system(size: 10, weight: .black))
@@ -165,10 +165,10 @@ private struct MediaPopupView: View {
                         Text(model.playing ? L("Tocando") : L("Pausado"))
                             .font(.caption.weight(.bold))
                     }
-                    .foregroundStyle(.white)
+                    .foregroundStyle(scheme == .dark ? Color.black : Color.white)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
-                    .background(stateColor.gradient, in: .capsule)
+                    .background(stateColor, in: .capsule)
                     if !model.app.isEmpty {
                         Text(model.app)
                             .font(.caption.weight(.semibold))
@@ -247,7 +247,11 @@ private struct MediaPopupView: View {
         .shadow(color: .black.opacity(0.25), radius: 6, y: 3)
     }
 
-    private var stateColor: Color { model.playing ? .green : .orange }
+    /// Monocromático: branco no modo escuro, preto no claro; pausado fica mais apagado.
+    private var stateColor: Color {
+        let base: Color = scheme == .dark ? .white : .black
+        return model.playing ? base : base.opacity(0.5)
+    }
 }
 
 /// Barrinhas de equalizador que sobem e descem com o som.
@@ -259,7 +263,7 @@ private struct LevelBars: View {
         HStack(alignment: .bottom, spacing: 3) {
             ForEach(levels.indices, id: \.self) { i in
                 Capsule()
-                    .fill(color.gradient)
+                    .fill(color)
                     .frame(width: 4, height: 4 + 30 * CGFloat(levels[i]))
             }
         }
