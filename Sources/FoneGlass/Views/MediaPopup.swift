@@ -128,12 +128,13 @@ final class MediaPopupController {
         let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
         guard let area = screen?.visibleFrame else { return }
         let x = area.midX - Self.size.width / 2
-        let y = area.maxY - Self.size.height - max(24, area.height * 0.08)
+        // A janela começa acima do cartão (folga da sombra): sobe essa folga para o cartão ficar no lugar.
+        let y = area.maxY - Self.size.height - max(24, area.height * 0.08) + PopupShadow.topRoom - 20
         panel.setFrame(NSRect(x: x, y: y, width: Self.size.width, height: Self.size.height), display: true)
     }
 
     /// A altura inclui folga embaixo do cartão para a sombra não ser cortada pela borda da janela.
-    static let size = CGSize(width: 460, height: 260)
+    static let size = CGSize(width: 460, height: 284)
 }
 
 @MainActor @Observable
@@ -204,7 +205,7 @@ private struct MediaPopupView: View {
         .scaleEffect(model.visible ? 1 : 0.85, anchor: .top)
         .offset(y: model.visible ? 0 : -14)
         .opacity(model.visible ? 1 : 0)
-        .padding(.top, 20)
+        .padding(.top, PopupShadow.topRoom)
         .contentShape(.rect(cornerRadius: 26))
         .onTapGesture(perform: onTap)
         .frame(width: MediaPopupController.size.width, height: MediaPopupController.size.height, alignment: .top)

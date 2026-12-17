@@ -61,15 +61,20 @@ struct FoneGlassApp: App {
         if let i = CommandLine.arguments.firstIndex(of: "--shot"), i + 1 < CommandLine.arguments.count {
             // Diagnóstico: deixa uma tela pronta para os prints do README.
             let shot = CommandLine.arguments[i + 1]
-            let store = store, popup = popup
+            let store = store, popup = popup, mediaPopup = mediaPopup, volumePopup = volumePopup
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(3))
                 if let air = store.devices.first(where: { $0.name.contains("AirPods") && $0.isConnected }) { store.selectedID = air.id }
                 switch shot {
                 case "equalizer": AppSettings.shared.mainTab = .equalizer
                 case "panel": MenuBarController.shared?.open()
+                case "media":
+                    mediaPopup.show(.init(bundle: "com.spotify.client", title: "Teste", artist: "Artista", album: "Álbum",
+                                          playing: true, artworkKey: nil), artwork: nil, event: .newTrack)
+                case "volume":
+                    volumePopup.show(.init(device: AudioSystem.defaultDevice(output: true) ?? 0, volume: 0.5, muted: false))
                 case "popup":
-                    if let air = store.devices.first(where: { $0.name.contains("AirPods") && $0.isConnected }) { popup.show(air, connected: true) }
+                    if let d = store.audioDevices.first(where: \.isConnected) { popup.show(d, connected: true) }
                 case "settings": AppWindows.openSettings(tab: .settings)
                 case "updates": AppWindows.openSettings(tab: .updates)
                 case "about": AppWindows.openSettings(tab: .about)

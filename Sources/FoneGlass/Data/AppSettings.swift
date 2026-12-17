@@ -178,6 +178,12 @@ private struct AppWindowBackground: ViewModifier {
     }
 }
 
+/// Folga acima do cartão dos pop-ups: a sombra (raio 18) sobe uns 40 pt; com menos, a
+/// borda de cima da janela corta a sombra numa linha reta.
+enum PopupShadow {
+    static let topRoom: CGFloat = 44
+}
+
 private struct AppGlass: ViewModifier {
     let shape: AnyShape
     let floating: Bool

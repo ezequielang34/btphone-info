@@ -88,13 +88,14 @@ final class ConnectionPopupController {
         let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
         guard let area = screen?.visibleFrame else { return }
         let x = area.midX - Self.size.width / 2
-        let y = area.maxY - Self.size.height - max(24, area.height * 0.08)
+        // A janela começa acima do cartão (folga da sombra): sobe essa folga para o cartão ficar no lugar.
+        let y = area.maxY - Self.size.height - max(24, area.height * 0.08) + PopupShadow.topRoom - 20
         panel.setFrame(NSRect(x: x, y: y, width: Self.size.width, height: Self.size.height), display: true)
     }
 
     /// Espaço da janela (o card é menor; a sobra é margem para sombra e animação).
     /// A altura inclui folga embaixo do cartão para a sombra não ser cortada pela borda da janela.
-    static let size = CGSize(width: 440, height: 380)
+    static let size = CGSize(width: 440, height: 404)
 }
 
 @MainActor @Observable
@@ -164,7 +165,7 @@ private struct ConnectionPopupView: View {
         .scaleEffect(model.visible ? 1 : 0.82, anchor: .top)
         .offset(y: model.visible ? 0 : -18)
         .opacity(model.visible ? 1 : 0)
-        .padding(.top, 20)
+        .padding(.top, PopupShadow.topRoom)
         .contentShape(.rect(cornerRadius: 34))
         .onTapGesture(perform: onTap)
     }
