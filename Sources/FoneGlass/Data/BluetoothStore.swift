@@ -639,11 +639,17 @@ final class ConnectionHelper: NSObject {
     }
 
     @objc func deviceConnected(_ note: IOBluetoothUserNotification, device: IOBluetoothDevice) {
-        let id = BTAddress.normalize(device.addressString ?? "")
-        disconnectNotifications[id]?.unregister()
-        disconnectNotifications[id] = device.register(forDisconnectNotification: self,
-                                                      selector: #selector(deviceDisconnected(_:device:)))
-        onLinkChange?()
+        // Fora deste aviso: ao registrar, o IOBluetooth chama aqui na hora para cada
+        // dispositivo já conectado, ainda no meio da própria lista; registrar outro aviso
+        // dentro dessa chamada corrompia a lista e o app fechava ao abrir.
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            let id = BTAddress.normalize(device.addressString ?? "")
+            self.disconnectNotifications[id]?.unregister()
+            self.disconnectNotifications[id] = device.register(forDisconnectNotification: self,
+                                                               selector: #selector(self.deviceDisconnected(_:device:)))
+            self.onLinkChange?()
+        }
     }
 
     @objc func deviceDisconnected(_ note: IOBluetoothUserNotification, device: IOBluetoothDevice) {

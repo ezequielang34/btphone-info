@@ -115,6 +115,64 @@ struct FoneGlassApp: App {
                 NSApp.terminate(nil)
             }
         }
+        if let i = CommandLine.arguments.firstIndex(of: "--test-toggle"), i + 1 < CommandLine.arguments.count {
+            // Diagnóstico: liga e desliga o áudio espacial várias vezes e mede se o som chega.
+            let app = CommandLine.arguments[i + 1]
+            Task { @MainActor in
+                let sp = SpatialAudio.shared
+                let wasOn = sp.enabled, wasApps = sp.chosenApps, wasHT = sp.headTracking
+                sp.enabled = false
+                if CommandLine.arguments.contains("--no-ht") { sp.headTracking = false }
+                try? await Task.sleep(for: .seconds(1))
+                sp.chosenApps = [app]
+                var log = ""
+                for round in 1...8 {
+                    dlog("— ligando volta \(round)")
+                    sp.enabled = true
+                    let t0 = Date()
+                    for _ in 0..<6 {
+                        try? await Task.sleep(for: .milliseconds(500))
+                        let r = sp.render
+                        log += String(format: "volta %d +%.1fs calls=%d in=%.3f out=%.3f %@ tapped=%@\n", round, Date().timeIntervalSince(t0), r.debugCalls, r.debugInPeak, r.debugOutPeak, "spotifyTocando=\(SpatialAudio.isRunningOutput(202)) saída=\(CA.nominalSampleRate(CA.defaultOutputDevice()) ?? 0)", "\(sp.tappedProcesses)")
+                        r.debugInPeak = 0; r.debugOutPeak = 0
+                        log += spatialDebugEvents.map { "   ev " + $0 + "\n" }.joined(); spatialDebugEvents = []
+                    }
+                    sp.enabled = false
+                    dlog("— desligado")
+                    try? await Task.sleep(for: .milliseconds(Int.random(in: 300...1500)))
+                }
+                sp.chosenApps = wasApps
+                sp.headTracking = wasHT
+                sp.enabled = wasOn
+                try? log.write(toFile: NSHomeDirectory() + "/Library/Caches/btphone-toggle-test.txt", atomically: true, encoding: .utf8)
+                NSApp.terminate(nil)
+            }
+        }
+        if CommandLine.arguments.contains("--test-sign") {
+            // Diagnóstico: cabeça virada para um lado (sem sensor), mede esquerdo × direito.
+            Task { @MainActor in
+                let sp = SpatialAudio.shared
+                let wasOn = sp.enabled, wasApps = sp.chosenApps, wasHT = sp.headTracking
+                sp.enabled = false
+                sp.headTracking = false
+                sp.chosenApps = ["com.spotify.client"]
+                sp.enabled = true
+                try? await Task.sleep(for: .seconds(1.5))
+                var log = ""
+                for (name, y, r) in [("frente", 0.0, 0.0), ("cabeça p/ esquerda 60", 60.0, 0.0), ("cabeça p/ direita 60", -60.0, 0.0), ("frente", 0.0, 0.0), ("tomba p/ direita 30", 0.0, 30.0)] {
+                    sp.render.setHead(yaw: y, pitch: 0, roll: r)
+                    try? await Task.sleep(for: .milliseconds(400))
+                    sp.render.debugLSq = 0; sp.render.debugRSq = 0
+                    try? await Task.sleep(for: .seconds(1.5))
+                    let l = sp.render.debugLSq, rr = sp.render.debugRSq
+                    log += String(format: "%@: esquerdo-direito = %+.1f dB\n", name, 10 * log10(max(l, 1e-12) / max(rr, 1e-12)))
+                }
+                sp.enabled = false
+                sp.chosenApps = wasApps; sp.headTracking = wasHT; sp.enabled = wasOn
+                try? log.write(toFile: NSHomeDirectory() + "/Library/Caches/btphone-sign-test.txt", atomically: true, encoding: .utf8)
+                NSApp.terminate(nil)
+            }
+        }
         if CommandLine.arguments.contains("--test-head") {
             // Diagnóstico: grava os ângulos da cabeça por 20 s e as centralizações automáticas.
             Task { @MainActor in

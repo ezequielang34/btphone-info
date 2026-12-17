@@ -29,6 +29,8 @@ final class HeadMotion {
     @ObservationIgnored private var reference: CMAttitude?
     @ObservationIgnored private var recenterNext = true
     @ObservationIgnored private var users = 0
+    /// Recebe cada leitura (graus, já centralizada), para o áudio espacial.
+    @ObservationIgnored var onAttitude: ((Double, Double, Double) -> Void)?
     @ObservationIgnored private var lastUpdate = Date.distantPast
     /// Centralização automática: posição em que a cabeça parou e desde quando.
     @ObservationIgnored private var stillSince = Date()
@@ -78,6 +80,7 @@ final class HeadMotion {
                 guard let self, self.state == .tracking, Date().timeIntervalSince(self.lastUpdate) > 1.5 else { return }
                 self.state = .noHeadphones
                 self.recenterNext = true
+                self.onAttitude?(0, 0, 0)
             }
         }
         manager.startDeviceMotionUpdates(to: .main) { [weak self] motion, error in
@@ -102,6 +105,7 @@ final class HeadMotion {
         if let reference { attitude.multiply(byInverseOf: reference) }
         let deg = 180 / Double.pi
         let y = attitude.yaw * deg, p = attitude.pitch * deg, r = attitude.roll * deg
+        onAttitude?(y, p, r)
         // Só redesenha quando muda pelo menos meio grau.
         if abs(y - yaw) >= 0.5 { yaw = y }
         if abs(p - pitch) >= 0.5 { pitch = p }

@@ -107,6 +107,7 @@ final class SystemAudioEQ {
     // MARK: Montagem
 
     private func build() {
+        dlog("eq build")
         teardown()
         guard wanted else { return }
         let output = CA.defaultOutputDevice()
@@ -242,11 +243,12 @@ final class SystemAudioEQ {
         let own = CA.processObject(pid: getpid())
         let now = (own == kAudioObjectUnknown ? [] : [own]) + SpatialAudio.shared.tappedProcesses
         guard now != builtExclusions else { return }
+        dlog("eq exclusions \(builtExclusions) -> \(now)")
         // Rodando: só troca a lista de excluídos, sem desmontar (sem corte e sem o som
         // tocar em dobro enquanto remonta).
         if tapID != kAudioObjectUnknown, let tapDescription {
             tapDescription.processes = now
-            if CA.updateTap(tapID, tapDescription) { builtExclusions = now; return }
+            if CA.updateTap(tapID, tapDescription) { builtExclusions = now; dlog("eq updateTap ok"); return }
         }
         scheduleRebuild()
     }

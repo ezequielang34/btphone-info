@@ -140,6 +140,7 @@ final class SpatialAudio {
     private func build() {
         guard enabled else { return }
         let targets = Self.processes(for: chosenApps)
+        dlog("spatial build targets=\(targets) last=\(lastTargets)")
         let running = procID != nil && aggregateID != kAudioObjectUnknown && tapID != kAudioObjectUnknown
         let output = CA.defaultOutputDevice()
         let outputUID = output == kAudioObjectUnknown ? nil : CA.string(output, kAudioDevicePropertyDeviceUID)
@@ -150,6 +151,7 @@ final class SpatialAudio {
             if let tapDescription {
                 tapDescription.processes = targets
                 if CA.updateTap(tapID, tapDescription) {
+                    dlog("spatial updateTap ok")
                     lastTargets = targets
                     tappedProcesses = targets
                     if targets.isEmpty {
@@ -165,6 +167,7 @@ final class SpatialAudio {
                 }
             }
         }
+        dlog("spatial teardown+rebuild")
         teardown()
         lastTargets = targets
         guard !targets.isEmpty else {
@@ -206,11 +209,13 @@ final class SpatialAudio {
         guard err == noErr else { return fail(L("Não foi possível criar a saída do áudio espacial"), err) }
         aggregateID = newAggregate
         let rate = CA.nominalSampleRate(newAggregate) ?? 48_000
-        CA.setBuffer(newAggregate, frames: 256)
+        // 512 amostras (~11 ms): folga para o Bluetooth sem estalar quando o Mac está ocupado.
+        CA.setBuffer(newAggregate, frames: 512)
 
-        err = render.makeMixer(sampleRate: rate, headTracking: headTracking)
+        err = render.makeMixer(sampleRate: rate)
         guard err == noErr else { return fail(L("Não foi possível iniciar o misturador espacial"), err) }
         syncEqualizer(from: EqualizerStore.shared.engine)
+        applyHeadTracking()
 
         let render = self.render
         var newProc: AudioDeviceIOProcID?
@@ -253,6 +258,7 @@ final class SpatialAudio {
         }
         procID = nil
         render.disposeMixer()
+        applyHeadTracking()
         if aggregateID != kAudioObjectUnknown { AudioHardwareDestroyAggregateDevice(aggregateID) }
         aggregateID = AudioObjectID(kAudioObjectUnknown)
         if tapID != kAudioObjectUnknown { AudioHardwareDestroyProcessTap(tapID) }
@@ -261,8 +267,24 @@ final class SpatialAudio {
         lastTargets = []
     }
 
+    /// Rastreamento de cabeça: o ângulo vem dos sensores dos AirPods (HeadMotion) e é
+    /// passado ao misturador. O rastreamento interno do AUSpatialMixer não é usado: ao
+    /// ligá-lo, os AirPods se reconfiguram e a captura dos apps fica muda.
+    @ObservationIgnored private var motionActive = false
+
     private func applyHeadTracking() {
-        guard render.setHeadTracking(headTracking) else { scheduleRebuild(); return }
+        let want = headTracking && render.unit != nil
+        if want, !motionActive {
+            motionActive = true
+            let render = self.render
+            HeadMotion.shared.onAttitude = { yaw, pitch, roll in render.setHead(yaw: yaw, pitch: pitch, roll: roll) }
+            HeadMotion.shared.start()
+        } else if !want, motionActive {
+            motionActive = false
+            HeadMotion.shared.onAttitude = nil
+            HeadMotion.shared.stop()
+        }
+        if !want { render.setHead(yaw: 0, pitch: 0, roll: 0) }
     }
 
     /// O equalizador (se ligado) também passa no som espacializado, e deixa de capturar
@@ -290,6 +312,7 @@ final class SpatialAudio {
                                                 mElement: kAudioObjectPropertyElementMain)
         AudioObjectAddPropertyListenerBlock(system, &output, .main) { [weak self] _, _ in
             MainActor.assumeIsolated {
+                dlog("default output changed")
                 self?.scheduleRebuild()
             }
         }
@@ -299,6 +322,7 @@ final class SpatialAudio {
                                                    mElement: kAudioObjectPropertyElementMain)
         AudioObjectAddPropertyListenerBlock(system, &processes, .main) { [weak self] _, _ in
             MainActor.assumeIsolated {
+                dlog("process list changed")
                 self?.refreshApps()
                 self?.scheduleRebuild()
             }
@@ -406,6 +430,14 @@ final class SpatialAudio {
 
 /// O misturador espacial e os buffers usados pela thread de áudio. Tudo é criado na
 /// montagem; durante o processamento nada aloca memória nem espera trava.
+#if DEBUG
+@MainActor var spatialDebugEvents: [String] = []
+@MainActor let spatialDebugStart = Date()
+@MainActor func dlog(_ s: String) { spatialDebugEvents.append(String(format: "%.2f ", Date().timeIntervalSince(spatialDebugStart)) + s) }
+#else
+@MainActor @inline(__always) func dlog(_ s: @autoclosure () -> String) {}
+#endif
+
 final class SpatialRenderState: @unchecked Sendable {
     static let maxFrames = 4096
 
@@ -427,6 +459,7 @@ final class SpatialRenderState: @unchecked Sendable {
     var fadeTarget: Float = 1
     private var fade: Float = 0
     private var fadeStep: Float = 1 / 1440
+    private var sampleRate: Float = 48_000
     #if DEBUG
     var debugCalls = 0
     var debugInPeak: Float = 0
@@ -441,6 +474,7 @@ final class SpatialRenderState: @unchecked Sendable {
     var debugBuilds = 0
     var debugOverloads = 0
     var debugInSq = 0.0, debugOutSq = 0.0
+    var debugLSq = 0.0, debugRSq = 0.0
     #endif
 
     init() {
@@ -454,7 +488,7 @@ final class SpatialRenderState: @unchecked Sendable {
 
     /// Cria o AUSpatialMixer: entrada estéreo tratada como "cama" de ambiente (cada canal
     /// numa posição, como caixas à frente), saída binaural para fones.
-    func makeMixer(sampleRate: Double, headTracking: Bool) -> OSStatus {
+    func makeMixer(sampleRate: Double) -> OSStatus {
         disposeMixer()
         var desc = AudioComponentDescription(componentType: kAudioUnitType_Mixer,
                                              componentSubType: kAudioUnitSubType_SpatialMixer,
@@ -485,7 +519,8 @@ final class SpatialRenderState: @unchecked Sendable {
         if err == noErr { err = set(kAudioUnitProperty_SpatialMixerSourceMode, kAudioUnitScope_Input, AUSpatialMixerSourceMode.spatialMixerSourceMode_AmbienceBed.rawValue) }
         if err == noErr { err = set(kAudioUnitProperty_SpatialMixerOutputType, kAudioUnitScope_Global, AUSpatialMixerOutputType.spatialMixerOutputType_Headphones.rawValue) }
         _ = set(kAudioUnitProperty_SpatialMixerPersonalizedHRTFMode, kAudioUnitScope_Global, AUSpatialMixerPersonalizedHRTFMode.auto.rawValue)
-        _ = set(kAudioUnitProperty_SpatialMixerEnableHeadTracking, kAudioUnitScope_Global, UInt32(headTracking ? 1 : 0))
+        // Sempre desligado: o ângulo da cabeça é passado por setHead (ver applyHeadTracking).
+        _ = set(kAudioUnitProperty_SpatialMixerEnableHeadTracking, kAudioUnitScope_Global, UInt32(0))
         if err == noErr { err = set(kAudioUnitProperty_MaximumFramesPerSlice, kAudioUnitScope_Global, UInt32(Self.maxFrames)) }
         var callback = AURenderCallbackStruct(inputProc: spatialInputProc,
                                               inputProcRefCon: Unmanaged.passUnretained(self).toOpaque())
@@ -496,6 +531,8 @@ final class SpatialRenderState: @unchecked Sendable {
         if err == noErr { err = AudioUnitInitialize(au) }
         guard err == noErr else { AudioComponentInstanceDispose(au); return err }
         sampleTime = 0
+        self.sampleRate = Float(sampleRate)
+        head = headTarget
         eq.reset()
         limiterGain = 1
         limiterRelease = Float(exp(-1 / (0.12 * sampleRate)))   // volta em ~120 ms
@@ -506,13 +543,32 @@ final class SpatialRenderState: @unchecked Sendable {
         return noErr
     }
 
-    /// Liga ou desliga o rastreamento com o misturador rodando. false = precisa remontar.
-    func setHeadTracking(_ on: Bool) -> Bool {
-        guard let unit else { return true }
-        var v: UInt32 = on ? 1 : 0
-        return AudioUnitSetProperty(unit, kAudioUnitProperty_SpatialMixerEnableHeadTracking,
-                                    kAudioUnitScope_Global, 0, &v, 4) == noErr
+    /// Orientação da cabeça, em graus (convenção do CoreMotion: virar para a esquerda,
+    /// inclinar para cima e tombar para a direita são positivos).
+    /// Só guarda o alvo; o ciclo de áudio aproxima o ângulo aos poucos (sem degraus, que
+    /// estalam) e passa ao misturador.
+    func setHead(yaw: Double, pitch: Double, roll: Double) {
+        headTarget = (Float(Self.yawSign * yaw), Float(max(-90, min(90, pitch))), Float(Self.rollSign * roll))
     }
+    private var headTarget: (Float, Float, Float) = (0, 0, 0)
+    private var head: (Float, Float, Float) = (0, 0, 0)
+
+    private func smoothHead(_ unit: AudioUnit, frames: Int) {
+        let t = headTarget
+        // Constante de tempo de ~40 ms; o yaw anda pelo caminho mais curto (±180°).
+        let a = min(1, Float(frames) / (0.04 * sampleRate))
+        var dy = t.0 - head.0
+        if dy > 180 { dy -= 360 } else if dy < -180 { dy += 360 }
+        head.0 += dy * a
+        if head.0 > 180 { head.0 -= 360 } else if head.0 < -180 { head.0 += 360 }
+        head.1 += (t.1 - head.1) * a
+        head.2 += (t.2 - head.2) * a
+        AudioUnitSetParameter(unit, AudioUnitParameterID(kSpatialMixerParam_HeadYaw), kAudioUnitScope_Global, 0, head.0, 0)
+        AudioUnitSetParameter(unit, AudioUnitParameterID(kSpatialMixerParam_HeadPitch), kAudioUnitScope_Global, 0, head.1, 0)
+        AudioUnitSetParameter(unit, AudioUnitParameterID(kSpatialMixerParam_HeadRoll), kAudioUnitScope_Global, 0, head.2, 0)
+    }
+    static var yawSign = -1.0
+    static var rollSign = -1.0
 
     func disposeMixer() {
         guard let au = unit else { return }
@@ -541,6 +597,7 @@ final class SpatialRenderState: @unchecked Sendable {
             if let d = outList.first?.mData?.assumingMemoryBound(to: Float.self) {
                 let nc = Int(outList[0].mNumberChannels)
                 for f in 0..<frames { debugOutSq += Double(d[f * nc] * d[f * nc]) }
+                if nc >= 2 { for f in 0..<frames { debugLSq += Double(d[f * nc] * d[f * nc]); debugRSq += Double(d[f * nc + 1] * d[f * nc + 1]) } }
             }
             if let d = outList.first?.mData?.assumingMemoryBound(to: Float.self) {
                 let nc = Int(outList[0].mNumberChannels)
@@ -550,6 +607,7 @@ final class SpatialRenderState: @unchecked Sendable {
             }
         }
         #endif
+        smoothHead(unit, frames: frames)
         currentInput = input
         for i in 0..<2 { scratch[i].mDataByteSize = UInt32(frames * MemoryLayout<Float>.size) }
         var flags = AudioUnitRenderActionFlags()
