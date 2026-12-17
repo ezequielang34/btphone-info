@@ -156,11 +156,11 @@ extension View {
 }
 
 extension NSColor {
-    /// Fundo das janelas: cinza claro chapado (#E8E8E8) no tema claro; o do sistema no escuro.
+    /// Fundo das janelas: cinza claro chapado (#F6F6F6) no tema claro; o do sistema no escuro.
     static let appWindowBackground = NSColor(name: "appWindowBackground") { appearance in
         appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
             ? .windowBackgroundColor
-            : NSColor(srgbRed: 0xE8 / 255.0, green: 0xE8 / 255.0, blue: 0xE8 / 255.0, alpha: 1)
+            : NSColor(srgbRed: 0xF6 / 255.0, green: 0xF6 / 255.0, blue: 0xF6 / 255.0, alpha: 1)
     }
 }
 

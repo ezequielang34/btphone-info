@@ -37,7 +37,7 @@ struct AmbientBackground: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        // Tema claro: cinza claro chapado (#E8E8E8). Tema escuro: degradê monocromático,
+        // Tema claro: cinza claro chapado (#F6F6F6). Tema escuro: degradê monocromático,
         // só tons de cinza, com áreas claras e escuras para o Liquid Glass ter o que refratar.
         let dark = scheme == .dark
         if !dark {
