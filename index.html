@@ -190,7 +190,7 @@ footer a{color:var(--soft)}
 <section class="hero">
   <div class="wrap">
     <div>
-      <div class="app-id"><img src="img/icon.png" alt="Ícone do BTPhone Info"><div><b>BTPhone Info</b><span data-i="hero.tag">Para macOS · versão 1.1.1</span></div></div>
+      <div class="app-id"><img src="img/icon.png" alt="Ícone do BTPhone Info"><div><b>BTPhone Info</b><span data-i="hero.tag">Para macOS · versão 1.2.0</span></div></div>
       <h1 data-i="hero.title">Tudo o que o macOS esconde sobre seus fones.</h1>
       <p class="lead" data-i="hero.lead">Codec, bitrate real, bateria de cada parte, sinal e modo de ruído, num app nativo feito com o Liquid Glass do macOS 26.</p>
       <div class="cta">
@@ -255,6 +255,22 @@ footer a{color:var(--soft)}
   </div>
 </section>
 
+<section class="band" id="espacial">
+  <div class="wrap split">
+    <div class="shot glass"><img data-shot="spatial" src="img/spatial-pt.png" alt="Aba Áudio espacial com o rastreamento de cabeça ao vivo e a lista de apps" data-ia="alt.sp"></div>
+    <div>
+      <h2 data-i="sp.title">Áudio espacial em qualquer app.</h2>
+      <p class="lead" data-i="sp.lead">O macOS só oferece áudio espacial no Apple Music e em poucos apps. Aqui você escolhe: Spotify, navegador, Discord, o que estiver tocando.</p>
+      <ul class="ticks">
+        <li data-i="sp.t1">O som dos apps marcados passa pelo áudio espacial da própria Apple e volta para o fone</li>
+        <li data-i="sp.t2">Rastreamento de cabeça pelos AirPods, que você liga ou desliga, com a cabeça mostrada ao vivo</li>
+        <li data-i="sp.t3">Centraliza sozinho ao abrir o app e quando a cabeça fica parada por 5 segundos</li>
+        <li data-i="sp.t4">Funciona junto com o equalizador, e o atraso do áudio espacial aparece somado à latência do fone</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
 <section class="band" id="telas">
   <div class="wrap">
     <div class="head">
@@ -292,7 +308,7 @@ footer a{color:var(--soft)}
       <p data-i="priv.lead">O único acesso à rede é a busca por atualizações no GitHub, que dá para desligar.</p>
       <ul class="ticks">
         <li data-i="priv.t1">Endereços Bluetooth e números de série só aparecem na tela, nunca vão para o disco</li>
-        <li data-i="priv.t2">O equalizador passa o som pela memória e devolve direto ao fone; nada é gravado</li>
+        <li data-i="priv.t2">O equalizador e o áudio espacial passam o som pela memória e devolvem direto ao fone; nada é gravado</li>
         <li data-i="priv.t3">Ajustes salvos por modelo de fone, não por aparelho</li>
       </ul>
     </div>
@@ -321,7 +337,7 @@ footer a{color:var(--soft)}
 const I = {
   en: {
     "nav.features":"Features","nav.screens":"Screens","nav.install":"Install","nav.privacy":"Privacy","nav.download":"Download",
-    "hero.tag":"For macOS · version 1.1.1",
+    "hero.tag":"For macOS · version 1.2.0",
     "hero.title":"Everything macOS hides about your headphones.",
     "hero.lead":"Codec, actual bitrate, battery for each part, signal and noise mode, in a native app built with the Liquid Glass of macOS 26.",
     "hero.download":"Download for Mac","hero.github":"Code on GitHub",
@@ -335,6 +351,12 @@ const I = {
     "eq.t2":"A response curve you can drag, preamp and 11 presets",
     "eq.t3":"Imports AutoEq ParametricEQ files, made for each headphone model",
     "eq.t4":"Shows the delay it adds, measured on every audio cycle",
+    "sp.title":"Spatial audio in any app.",
+    "sp.lead":"macOS only offers spatial audio in Apple Music and a few apps. Here you choose: Spotify, your browser, Discord, whatever is playing.",
+    "sp.t1":"Sound from the apps you check goes through Apple's own spatial audio and back to your headphones",
+    "sp.t2":"Head tracking with AirPods, which you can turn on or off, with your head shown live",
+    "sp.t3":"Recenters by itself when the app opens and when your head stays still for 5 seconds",
+    "sp.t4":"Works together with the equalizer, and the spatial audio delay shows up added to the headphones' latency",
     "bar.title":"The same glass in the menu bar and the alerts.",
     "bar.lead":"Close the window and the app stays there, out of the Dock. One click on the icon shows the headphones that are playing, with battery, noise mode and volume.",
     "bar.t1":"Choose the sound output and connect paired headphones right from the list",
@@ -349,16 +371,16 @@ const I = {
     "inst.req":"Requirements:","inst.reqp":"macOS 26 or later, on a Mac with Apple Silicon or Intel.",
     "priv.title":"Your data stays on your Mac.","priv.lead":"The only network access is the update check on GitHub, which you can turn off.",
     "priv.t1":"Bluetooth addresses and serial numbers are only shown on screen and never written to disk",
-    "priv.t2":"The equalizer runs sound through memory and sends it straight to your headphones; nothing is recorded",
+    "priv.t2":"The equalizer and spatial audio run sound through memory and send it straight to your headphones; nothing is recorded",
     "priv.t3":"Settings are saved per headphone model, not per device",
     "sup.title":"Free and open.","sup.lead":"The code is on GitHub under the MIT license. If the app helps you, a coffee through PayPal keeps the project alive and getting new features.",
     "sup.coffee":"Buy me a coffee","sup.repo":"See the repository","sup.issue":"Report an issue",
     "foot.made":"BTPhone Info · made by Ezequiel · MIT license","foot.note":"Not affiliated with Apple. AirPods and macOS are trademarks of Apple Inc.",
-    "alt.main":"BTPhone Info main window with AirPods Pro: battery, noise control, audio and connection","alt.panel":"Menu bar panel","alt.eq":"Equalizer tab with the response curve and 30 bands","alt.popup":"Connection alert with the AirPods battery"
+    "alt.main":"BTPhone Info main window with AirPods Pro: battery, noise control, audio and connection","alt.panel":"Menu bar panel","alt.eq":"Equalizer tab with the response curve and 30 bands","alt.sp":"Spatial Audio tab with live head tracking and the app list","alt.popup":"Connection alert with the AirPods battery"
   },
   es: {
     "nav.features":"Funciones","nav.screens":"Pantallas","nav.install":"Instalar","nav.privacy":"Privacidad","nav.download":"Descargar",
-    "hero.tag":"Para macOS · versión 1.1.1",
+    "hero.tag":"Para macOS · versión 1.2.0",
     "hero.title":"Todo lo que macOS esconde sobre tus auriculares.",
     "hero.lead":"Códec, bitrate real, batería de cada parte, señal y modo de ruido, en una app nativa hecha con el Liquid Glass de macOS 26.",
     "hero.download":"Descargar para Mac","hero.github":"Código en GitHub",
@@ -372,6 +394,12 @@ const I = {
     "eq.t2":"Curva de respuesta que puedes arrastrar, preamplificación y 11 preajustes",
     "eq.t3":"Importa los archivos ParametricEQ de AutoEq, hechos para cada modelo de auricular",
     "eq.t4":"Muestra el retardo que añade, medido en cada ciclo de audio",
+    "sp.title":"Audio espacial en cualquier app.",
+    "sp.lead":"macOS solo ofrece audio espacial en Apple Music y en pocas apps. Aquí eliges tú: Spotify, el navegador, Discord, lo que esté sonando.",
+    "sp.t1":"El sonido de las apps marcadas pasa por el audio espacial de la propia Apple y vuelve a los auriculares",
+    "sp.t2":"Seguimiento de la cabeza con los AirPods, que activas o desactivas, con la cabeza mostrada en vivo",
+    "sp.t3":"Se centra solo al abrir la app y cuando la cabeza se queda quieta 5 segundos",
+    "sp.t4":"Funciona junto con el ecualizador, y el retardo del audio espacial aparece sumado a la latencia de los auriculares",
     "bar.title":"En la barra de menús y en los avisos, el mismo vidrio.",
     "bar.lead":"Cierra la ventana y la app sigue ahí, fuera del Dock. Un clic en el icono muestra el auricular que está sonando, con batería, modo de ruido y volumen.",
     "bar.t1":"Elige la salida de sonido y conecta auriculares emparejados desde la lista",
@@ -386,12 +414,12 @@ const I = {
     "inst.req":"Requisitos:","inst.reqp":"macOS 26 o posterior, en un Mac con Apple Silicon o Intel.",
     "priv.title":"Tus datos se quedan en el Mac.","priv.lead":"El único acceso a la red es la búsqueda de actualizaciones en GitHub, que se puede desactivar.",
     "priv.t1":"Las direcciones Bluetooth y los números de serie solo aparecen en pantalla y nunca se guardan en el disco",
-    "priv.t2":"El ecualizador pasa el sonido por la memoria y lo devuelve directo al auricular; no se graba nada",
+    "priv.t2":"El ecualizador y el audio espacial pasan el sonido por la memoria y lo devuelven directo al auricular; no se graba nada",
     "priv.t3":"Los ajustes se guardan por modelo de auricular, no por aparato",
     "sup.title":"Gratis y abierta.","sup.lead":"El código está en GitHub con licencia MIT. Si la app te ayuda, un café por PayPal mantiene vivo el proyecto y con funciones nuevas.",
     "sup.coffee":"Invítame a un café","sup.repo":"Ver el repositorio","sup.issue":"Informar de un problema",
     "foot.made":"BTPhone Info · hecho por Ezequiel · licencia MIT","foot.note":"Sin afiliación con Apple. AirPods y macOS son marcas de Apple Inc.",
-    "alt.main":"Ventana principal de BTPhone Info con los AirPods Pro: batería, control de ruido, audio y conexión","alt.panel":"Panel de la barra de menús","alt.eq":"Pestaña Ecualizador con la curva de respuesta y las 30 bandas","alt.popup":"Aviso de conexión con la batería de los AirPods"
+    "alt.main":"Ventana principal de BTPhone Info con los AirPods Pro: batería, control de ruido, audio y conexión","alt.panel":"Panel de la barra de menús","alt.eq":"Pestaña Ecualizador con la curva de respuesta y las 30 bandas","alt.sp":"Pestaña Audio espacial con el seguimiento de la cabeza en vivo y la lista de apps","alt.popup":"Aviso de conexión con la batería de los AirPods"
   }
 };
 
