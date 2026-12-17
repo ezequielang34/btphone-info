@@ -494,4 +494,6 @@ private let translations: [String: (String, String)] = [
     "Centraliza sozinho quando a cabeça fica parada por 5 segundos fora do centro.": ("Recenters by itself when your head stays still off-center for 5 seconds.", "Se centra solo cuando la cabeza se queda quieta fuera del centro durante 5 segundos."),
     "%@° à esquerda": ("%@° left", "%@° a la izquierda"),
     "%@° à direita": ("%@° right", "%@° a la derecha"),
+    "(%@ ms com EQ · %@ ms com áudio espacial)": ("(%@ ms with EQ · %@ ms with Spatial Audio)", "(%@ ms con EQ · %@ ms con audio espacial)"),
+    "(%@ ms com áudio espacial)": ("(%@ ms with Spatial Audio)", "(%@ ms con audio espacial)"),
 ]

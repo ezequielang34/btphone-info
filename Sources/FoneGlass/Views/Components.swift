@@ -215,14 +215,26 @@ enum Fmt {
         return (rate / 1000).formatted(.number.precision(.fractionLength(0...1)).locale(Localizer.current.locale))
     }
 
-    /// Latência de saída somada ao atraso do equalizador, quando ele está processando esta saída.
+    /// Latência de saída somada ao atraso do equalizador e do áudio espacial, quando eles
+    /// estão processando esta saída. Os apps no áudio espacial não passam pelo equalizador
+    /// (ele é aplicado lá dentro), então cada caminho tem a sua latência.
     @MainActor
     static func latencyWithEQ(_ audio: AudioRouteInfo?) -> String? {
         guard let audio, audio.isDefaultOutput, let base = audio.latencyMs else { return nil }
         let engine = EqualizerStore.shared.engine
-        guard let frames = engine.appliedBufferFrames, engine.currentSampleRate > 0 else { return nil }
-        let eq = engine.measuredDelayMs ?? Double(frames * 2) / engine.currentSampleRate * 1000
-        return L("(%@ ms com EQ)", ms(base + eq))
+        var eqTotal: Double?
+        if let frames = engine.appliedBufferFrames, engine.currentSampleRate > 0 {
+            eqTotal = base + (engine.measuredDelayMs ?? Double(frames * 2) / engine.currentSampleRate * 1000)
+        }
+        let spatial = SpatialAudio.shared
+        var spatialTotal: Double?
+        if case .running = spatial.status, let d = spatial.measuredDelayMs { spatialTotal = base + d }
+        switch (eqTotal, spatialTotal) {
+        case let (e?, s?): return L("(%@ ms com EQ · %@ ms com áudio espacial)", ms(e), ms(s))
+        case let (e?, nil): return L("(%@ ms com EQ)", ms(e))
+        case let (nil, s?): return L("(%@ ms com áudio espacial)", ms(s))
+        default: return nil
+        }
     }
 
     static func ms(_ v: Double?) -> String {

@@ -67,6 +67,12 @@ final class SpatialAudio {
     /// Apps com som agora e os escolhidos, para a lista da aba.
     private(set) var apps: [AudioApp] = []
 
+    /// Atraso que o áudio espacial soma ao som dos apps escolhidos: o tempo entre a
+    /// captura e a saída (medido a cada ciclo) mais o atraso interno do misturador.
+    private(set) var measuredDelayMs: Double?
+    @ObservationIgnored private var delayTimer: Timer?
+    @ObservationIgnored private var builtRate = 48_000.0
+
     /// Processos de áudio sendo capturados agora (o equalizador deixa estes de fora).
     @ObservationIgnored private(set) var tappedProcesses: [AudioObjectID] = []
 
@@ -219,7 +225,8 @@ final class SpatialAudio {
 
         let render = self.render
         var newProc: AudioDeviceIOProcID?
-        err = AudioDeviceCreateIOProcIDWithBlock(&newProc, newAggregate, nil) { _, input, _, output, _ in
+        err = AudioDeviceCreateIOProcIDWithBlock(&newProc, newAggregate, nil) { _, input, inTime, output, outTime in
+            render.recordGap(outTime.pointee.mSampleTime - inTime.pointee.mSampleTime)
             render.process(input: input, output: output)
         }
         guard err == noErr, let newProc else { return fail(L("Não foi possível iniciar o áudio espacial"), err) }
@@ -228,6 +235,11 @@ final class SpatialAudio {
         guard err == noErr else { return fail(L("Não foi possível iniciar o áudio espacial"), err) }
 
         tappedProcesses = targets
+        builtRate = rate
+        delayTimer?.invalidate()
+        delayTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.updateDelay() }
+        }
         #if DEBUG
         render.debugBuilds += 1
         var ov = AudioObjectPropertyAddress(mSelector: kAudioDeviceProcessorOverload, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
@@ -236,6 +248,13 @@ final class SpatialAudio {
         #endif
         status = .running(output: outputName, apps: Set(targets.compactMap { Self.appID(of: $0) }).count)
         excludedProcessesChanged()
+    }
+
+    private func updateDelay() {
+        let gap = render.lastGap
+        guard gap > 0, builtRate > 0 else { return }
+        let ms = gap / builtRate * 1000 + render.mixerLatency * 1000
+        if (ms * 10).rounded() != ((measuredDelayMs ?? -1) * 10).rounded() { measuredDelayMs = ms }
     }
 
     private func fail(_ message: String, _ err: OSStatus) {
@@ -252,6 +271,10 @@ final class SpatialAudio {
         }
         tapDescription = nil
         builtOutputUID = nil
+        delayTimer?.invalidate()
+        delayTimer = nil
+        measuredDelayMs = nil
+        render.recordGap(0)
         if aggregateID != kAudioObjectUnknown, let procID {
             AudioDeviceStop(aggregateID, procID)
             AudioDeviceDestroyIOProcID(aggregateID, procID)
@@ -460,6 +483,11 @@ final class SpatialRenderState: @unchecked Sendable {
     private var fade: Float = 0
     private var fadeStep: Float = 1 / 1440
     private var sampleRate: Float = 48_000
+    /// Atraso interno do misturador (segundos), lido ao criá-lo.
+    private(set) var mixerLatency = 0.0
+    private let gap = UnsafeMutablePointer<Double>.allocate(capacity: 1)
+    func recordGap(_ frames: Double) { gap.pointee = frames }
+    var lastGap: Double { gap.pointee }
     #if DEBUG
     var debugCalls = 0
     var debugInPeak: Float = 0
@@ -478,6 +506,7 @@ final class SpatialRenderState: @unchecked Sendable {
     #endif
 
     init() {
+        gap.initialize(to: 0)
         scratch = AudioBufferList.allocate(maximumBuffers: 2)
         for i in 0..<2 {
             let bytes = Self.maxFrames * MemoryLayout<Float>.size
@@ -531,6 +560,9 @@ final class SpatialRenderState: @unchecked Sendable {
         if err == noErr { err = AudioUnitInitialize(au) }
         guard err == noErr else { AudioComponentInstanceDispose(au); return err }
         sampleTime = 0
+        var latency: Float64 = 0
+        var latencySize = UInt32(MemoryLayout<Float64>.size)
+        mixerLatency = AudioUnitGetProperty(au, kAudioUnitProperty_Latency, kAudioUnitScope_Global, 0, &latency, &latencySize) == noErr ? max(0, latency) : 0
         self.sampleRate = Float(sampleRate)
         head = headTarget
         eq.reset()
