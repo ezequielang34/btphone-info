@@ -153,6 +153,19 @@ extension View {
     }
 }
 
+extension View {
+    /// Sombra das superfícies que flutuam sobre a tela (painel da barra de menus e pop-ups).
+    /// Como o vidro é transparente, a sombra aparece através dele: por isso é a mesma em todas.
+    func floatingShadow() -> some View { modifier(FloatingShadow()) }
+}
+
+private struct FloatingShadow: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+    func body(content: Content) -> some View {
+        content.shadow(color: .black.opacity(scheme == .dark ? 0.35 : 0.18), radius: 20, y: 8)
+    }
+}
+
 private struct AppGlass: ViewModifier {
     let shape: AnyShape
     @Environment(\.colorScheme) private var scheme

@@ -57,23 +57,21 @@ final class MenuBarController: NSObject {
         MenuPanelState.shared.outputListOpen = false
         fitAndPosition()
         panel.alphaValue = 0
-        panel.makeKeyAndOrderFront(nil)
+        // Sem virar a janela ativa, como os pop-ups: o macOS desenha o vidro de janela
+        // ativa mais transparente, e o painel ficaria diferente do resto.
+        panel.orderFrontRegardless()
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.15
             panel.animator().alphaValue = 1
         }
         item.button?.highlight(true)
-        // Clique fora (em outro app ou na mesa) ou Esc fecham, como num menu.
+        // Clique fora (em outro app, na mesa ou em outra janela do app) fecha, como num menu.
         outsideMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             MainActor.assumeIsolated { self?.close() }
         }
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown]) { [weak self] event in
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
             guard let self else { return event }
-            if event.type == .keyDown, event.keyCode == 53 { self.close(); return nil }
-            // Clique em outra janela do próprio app (não no painel nem no ícone).
-            if event.type != .keyDown, event.window !== self.panel, event.window !== self.item.button?.window {
-                self.close()
-            }
+            if event.window !== self.panel, event.window !== self.item.button?.window { self.close() }
             return event
         }
     }
@@ -106,7 +104,9 @@ final class MenuBarController: NSObject {
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
 
+        // Os controles se desenham como numa janela ativa, mesmo o painel não sendo.
         let root = AnyView(MenuBarPanel()
+            .environment(\.controlActiveState, .key)
             .environment(store)
             .environment(\.locale, AppSettings.shared.language.locale))
         let host = NSHostingView(rootView: root)
@@ -140,9 +140,10 @@ final class MenuBarController: NSObject {
     }
 }
 
-/// Painel sem borda que aceita teclado (para o controle deslizante e o Esc).
+/// Painel sem borda que nunca vira a janela ativa (mesmo vidro dos pop-ups).
 final class MenuPanelWindow: NSPanel {
-    override var canBecomeKey: Bool { true }
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
 }
 
 /// Ações de janela para quem está fora de uma cena do SwiftUI (o painel da barra de menus).

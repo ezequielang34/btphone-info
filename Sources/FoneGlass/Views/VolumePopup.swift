@@ -164,7 +164,7 @@ private struct VolumePopupView: View {
         .padding(.vertical, 20)
         .frame(width: 320)
         .appGlass(in: .rect(cornerRadius: 28))
-        .shadow(color: .black.opacity(scheme == .dark ? 0.35 : 0.18), radius: 20, y: 8)
+        .floatingShadow()
         .scaleEffect(model.visible ? 1 : 0.85, anchor: .top)
         .offset(y: model.visible ? 0 : -14)
         .opacity(model.visible ? 1 : 0)
