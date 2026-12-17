@@ -167,7 +167,7 @@ struct AboutView: View {
                 .controlSize(.small)
             }
             .padding(12)
-            .glassEffect(.regular, in: .rect(cornerRadius: 16))
+            .appGlass(in: .rect(cornerRadius: 16))
 
             Text(L("Obrigado pelo apoio! 💛"))
                 .font(.caption)

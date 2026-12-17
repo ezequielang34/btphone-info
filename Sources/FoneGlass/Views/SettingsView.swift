@@ -146,20 +146,20 @@ struct SettingsView: View {
                 }
                 .padding(14)
                 .frame(width: 260)
-                .appGlass(.panel, in: .rect(cornerRadius: 20))
+                .appGlass(in: .rect(cornerRadius: 20))
             }
             .frame(height: 110)
             .clipShape(.rect(cornerRadius: 18))
 
             HStack {
-                Text(L("Vale para os cards da janela, o painel da barra de menus e o aviso de conexão."))
+                Text(L("O mesmo vidro em todo o app: janela, ajustes, painel e menu da barra de menus e pop-ups. No padrão, é o Liquid Glass do sistema."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
-                Button(L("Padrão")) { withAnimation { settings.transparency = 0.4 } }
+                Button(L("Padrão")) { withAnimation { settings.transparency = AppSettings.defaultTransparency } }
                     .buttonStyle(.glass)
                     .controlSize(.small)
-                    .disabled(abs(settings.transparency - 0.4) < 0.005)
+                    .disabled(abs(settings.transparency - AppSettings.defaultTransparency) < 0.005)
             }
         }
     }

@@ -183,6 +183,6 @@ struct EmptyStateView: View {
             Text(text).foregroundStyle(.secondary)
         }
         .padding(40)
-        .appGlass(.card, in: .rect(cornerRadius: 32))
+        .appGlass(in: .rect(cornerRadius: 32))
     }
 }

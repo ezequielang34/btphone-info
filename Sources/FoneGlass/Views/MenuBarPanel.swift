@@ -69,45 +69,116 @@ struct MenuBarPanel: View {
         }
         .padding(18)
         .frame(width: 370)
-        .appGlass(.panel, in: .rect(cornerRadius: 26))
+        .appGlass(in: .rect(cornerRadius: 26))
         .padding(10)
         .containerBackground(.clear, for: .window)
         .background(TransparentWindow())
     }
 }
 
-/// Menu em lista para escolher por onde o som do Mac sai.
+/// Menu em lista para escolher por onde o som do Mac sai. Abre dentro do próprio painel,
+/// com o mesmo vidro, em vez do menu do sistema (que não segue a transparência do app).
 private struct OutputPicker: View {
     @Environment(BluetoothStore.self) private var store
+    private var ui = MenuPanelState.shared
+    private var expanded: Bool {
+        get { ui.outputListOpen }
+        nonmutating set { ui.outputListOpen = newValue }
+    }
 
     var body: some View {
         let choices = AudioSystem.outputChoices()
         let current = store.outputDeviceID
-        HStack(spacing: 10) {
-            Label(L("Saída"), systemImage: "speaker.wave.2.fill")
-                .font(.callout.weight(.medium))
-                .foregroundStyle(.secondary)
-            Spacer(minLength: 8)
-            Picker(L("Saída"), selection: Binding(get: { current }, set: { store.selectOutput($0) })) {
-                ForEach(choices, id: \.id) { choice in
-                    Label(choice.device.name, systemImage: symbol(for: choice))
-                        .tag(choice.id)
+        let currentName = choices.first { $0.id == current }?.device.name
+            ?? AudioSystem.currentOutputDevice()?.name ?? "—"
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
+                Label(L("Saída"), systemImage: "speaker.wave.2.fill")
+                    .font(.callout.weight(.medium))
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 8)
+                Button {
+                    withAnimation(.snappy(duration: 0.25)) { expanded.toggle() }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(currentName).lineLimit(1)
+                        Image(systemName: "chevron.down")
+                            .font(.caption.weight(.semibold))
+                            .rotationEffect(.degrees(expanded ? 180 : 0))
+                    }
+                    .font(.callout)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 5)
+                    .contentShape(.capsule)
                 }
-                if !choices.contains(where: { $0.id == current }) {
-                    // A saída atual não está na lista (por exemplo, oculta): evita um menu sem seleção.
-                    Text(AudioSystem.currentOutputDevice()?.name ?? "—").tag(current)
-                }
+                .buttonStyle(.plain)
+                .appGlass(in: .capsule)
+                .help(L("Escolha por onde o som do Mac sai"))
             }
-            .labelsHidden()
-            .pickerStyle(.menu)
-            .fixedSize()
-            .help(L("Escolha por onde o som do Mac sai"))
+            if expanded {
+                VStack(spacing: 2) {
+                    ForEach(choices, id: \.id) { choice in
+                        OutputRow(name: choice.device.name, symbol: symbol(for: choice),
+                                  selected: choice.id == current) {
+                            store.selectOutput(choice.id)
+                            withAnimation(.snappy(duration: 0.25)) { expanded = false }
+                        }
+                    }
+                }
+                .padding(6)
+                .appGlass(in: .rect(cornerRadius: 16))
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
         }
     }
 
     /// Ícone do fone (AirPods, Beats…) quando o app o conhece; senão, o do tipo de saída.
     private func symbol(for choice: (id: AudioDeviceID, device: AudioSystem.OutputDevice)) -> String {
         store.connectedAudio.first { $0.audio?.outputID == choice.id }?.kind.symbol ?? choice.device.symbol
+    }
+}
+
+/// Estado da interface do painel (o @State não existe nesta toolchain).
+@MainActor @Observable
+final class MenuPanelState {
+    static let shared = MenuPanelState()
+    var outputListOpen = false
+    var hoveredOutput: String?
+}
+
+private struct OutputRow: View {
+    let name: String
+    let symbol: String
+    let selected: Bool
+    let action: () -> Void
+    init(name: String, symbol: String, selected: Bool, action: @escaping () -> Void) {
+        self.name = name; self.symbol = symbol; self.selected = selected; self.action = action
+    }
+    private var ui = MenuPanelState.shared
+    private var hovering: Bool { ui.hoveredOutput == name }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: symbol)
+                    .frame(width: 20)
+                    .foregroundStyle(.secondary)
+                Text(name).lineLimit(1)
+                Spacer(minLength: 8)
+                if selected {
+                    Image(systemName: "checkmark").font(.callout.weight(.semibold))
+                }
+            }
+            .font(.callout)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(.primary.opacity(hovering ? 0.1 : 0), in: .rect(cornerRadius: 10))
+            .contentShape(.rect(cornerRadius: 10))
+        }
+        .buttonStyle(.plain)
+        .onHover { inside in
+            if inside { ui.hoveredOutput = name } else if ui.hoveredOutput == name { ui.hoveredOutput = nil }
+        }
     }
 }
 

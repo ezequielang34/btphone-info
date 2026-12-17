@@ -78,7 +78,7 @@ final class AppSettings {
     private init() {
         language = AppLanguage(rawValue: defaults.string(forKey: "language") ?? "") ?? .preferred
         appearance = Appearance(rawValue: defaults.string(forKey: "appearance") ?? "") ?? .system
-        transparency = defaults.object(forKey: "transparency") as? Double ?? 0.4
+        transparency = defaults.object(forKey: "transparency") as? Double ?? Self.defaultTransparency
         showConnectionPopup = defaults.object(forKey: "showConnectionPopup") as? Bool ?? true
         showVolumePopup = defaults.object(forKey: "showVolumePopup") as? Bool ?? true
         showMediaPopup = defaults.object(forKey: "showMediaPopup") as? Bool ?? true
@@ -97,17 +97,27 @@ final class AppSettings {
 
     // MARK: Vidro
 
-    enum Surface { case panel, popup, card }
+    static let defaultTransparency = 0.4
 
-    /// Vidro de cada superfície conforme a transparência escolhida. No modo claro o
-    /// vidro é clareado com branco; no escuro, escurecido com preto.
-    func glass(_ surface: Surface, dark: Bool) -> Glass {
-        let opacity = 1 - transparency
-        let alpha: Double = switch surface {
-        case .panel, .popup: 0.75 * opacity
-        case .card: max(0, opacity - 0.6) * 1.4
+    /// O mesmo vidro para tudo (cards da janela, ajustes, painel da barra de menus,
+    /// menu de saída e pop-ups), para a barra de transparência mexer em todos igual.
+    /// No padrão (40%) é o Liquid Glass normal do sistema. Abaixo disso o vidro vai
+    /// ficando mais fechado (clareado com branco no modo claro, escurecido com preto
+    /// no escuro); acima, passa para o vidro transparente e vai perdendo a tinta.
+    func glass(dark: Bool) -> Glass {
+        let t = transparency, d = Self.defaultTransparency
+        let base: Glass
+        let alpha: Double
+        if t < d {
+            base = .regular
+            alpha = (d - t) / d * 0.8
+        } else if t < 0.55 {
+            base = .regular
+            alpha = 0
+        } else {
+            base = .clear
+            alpha = (1 - t) / 0.45 * 0.3
         }
-        let base: Glass = transparency >= 0.75 ? .clear : .regular
         guard alpha > 0.01 else { return base }
         return base.tint((dark ? Color.black : Color.white).opacity(dark ? alpha : alpha * 0.9))
     }
@@ -137,18 +147,17 @@ final class AppSettings {
 }
 
 extension View {
-    /// Aplica o vidro da superfície conforme os ajustes e o modo claro/escuro.
-    func appGlass(_ surface: AppSettings.Surface, in shape: some Shape) -> some View {
-        modifier(AppGlass(surface: surface, shape: AnyShape(shape)))
+    /// Aplica o vidro do app (o mesmo em toda parte) conforme a transparência e o modo claro/escuro.
+    func appGlass(in shape: some Shape) -> some View {
+        modifier(AppGlass(shape: AnyShape(shape)))
     }
 }
 
 private struct AppGlass: ViewModifier {
-    let surface: AppSettings.Surface
     let shape: AnyShape
     @Environment(\.colorScheme) private var scheme
 
     func body(content: Content) -> some View {
-        content.glassEffect(AppSettings.shared.glass(surface, dark: scheme == .dark), in: shape)
+        content.glassEffect(AppSettings.shared.glass(dark: scheme == .dark), in: shape)
     }
 }

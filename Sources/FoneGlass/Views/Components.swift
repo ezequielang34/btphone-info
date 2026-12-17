@@ -26,7 +26,7 @@ struct GlassCard<Content: View>: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .appGlass(.card, in: .rect(cornerRadius: 26))
+        .appGlass(in: .rect(cornerRadius: 26))
     }
 }
 

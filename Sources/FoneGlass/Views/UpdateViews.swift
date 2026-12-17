@@ -140,7 +140,7 @@ struct ReleaseNotesView: View {
             }
             .frame(maxHeight: maxHeight)
             .fixedSize(horizontal: false, vertical: true)
-            .appGlass(.card, in: .rect(cornerRadius: 16))
+            .appGlass(in: .rect(cornerRadius: 16))
         }
     }
 
@@ -394,7 +394,7 @@ struct WhatsNewView: View {
                 }
                 .frame(maxHeight: 400)
                 .fixedSize(horizontal: false, vertical: true)
-                .appGlass(.card, in: .rect(cornerRadius: 18))
+                .appGlass(in: .rect(cornerRadius: 18))
 
                 HStack {
                     Spacer()

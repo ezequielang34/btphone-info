@@ -129,7 +129,7 @@ struct HeroCard: View {
         }
         .padding(24)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .appGlass(.card, in: .rect(cornerRadius: 32))
+        .appGlass(in: .rect(cornerRadius: 32))
     }
 
     private var statusLine: String {

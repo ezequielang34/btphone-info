@@ -159,7 +159,7 @@ private struct ConnectionPopupView: View {
         .padding(.horizontal, 30)
         .padding(.vertical, 24)
         .frame(width: 340)
-        .appGlass(.popup, in: .rect(cornerRadius: 34))
+        .appGlass(in: .rect(cornerRadius: 34))
         .shadow(color: .black.opacity(scheme == .dark ? 0.35 : 0.18), radius: 24, y: 10)
         .scaleEffect(model.visible ? 1 : 0.82, anchor: .top)
         .offset(y: model.visible ? 0 : -18)

@@ -72,9 +72,7 @@ private let translations: [String: (String, String)] = [
         ("Automatic follows the macOS light or dark mode.", "Automático sigue el modo claro u oscuro de macOS."),
     "Painel, pop-up e janela": ("Panel, pop-up and window", "Panel, aviso y ventana"),
     "Prévia do vidro": ("Glass preview", "Vista previa del cristal"),
-    "Vale para os cards da janela, o painel da barra de menus e o aviso de conexão.":
-        ("Applies to the window cards, the menu bar panel and the connection alert.",
-         "Se aplica a las tarjetas de la ventana, al panel de la barra de menús y al aviso de conexión."),
+    "O mesmo vidro em todo o app: janela, ajustes, painel e menu da barra de menus e pop-ups. No padrão, é o Liquid Glass do sistema.": ("The same glass across the app: window, settings, menu bar panel and menu, and pop-ups. At the default, it is the system's Liquid Glass.", "El mismo vidrio en toda la app: ventana, ajustes, panel y menú de la barra de menús y ventanas emergentes. En el valor predeterminado, es el Liquid Glass del sistema."),
     "Padrão": ("Default", "Predeterminado"),
     "Geral": ("General", "General"),
     "Iniciar junto com o sistema": ("Open at login", "Abrir al iniciar sesión"),
