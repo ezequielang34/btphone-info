@@ -276,7 +276,7 @@ struct AudioCard: View {
                     StatTile(label: L("Perfil"), value: a?.profileName ?? "—")
                 }
                 GridRow {
-                    StatTile(label: L("Latência de saída"), value: Fmt.ms(a?.latencyMs), unit: "ms")
+                    StatTile(label: L("Latência de saída"), value: Fmt.ms(a?.latencyMs), unit: "ms", extra: Fmt.latencyWithEQ(a))
                     StatTile(label: L("Buffer de jitter"), value: link?.jitterBufferMs.map(String.init) ?? "—", unit: "ms")
                 }
                 GridRow {
@@ -330,7 +330,7 @@ struct WiredAudioCard: View {
                     StatTile(label: L("Formato"), value: Self.formatText(a))
                 }
                 GridRow {
-                    StatTile(label: L("Latência de saída"), value: Fmt.ms(a?.latencyMs), unit: "ms")
+                    StatTile(label: L("Latência de saída"), value: Fmt.ms(a?.latencyMs), unit: "ms", extra: Fmt.latencyWithEQ(a))
                     StatTile(label: L("Microfone"), value: a?.inputID != nil ? L("Sim") : L("Não"))
                 }
                 if a?.inputID != nil {

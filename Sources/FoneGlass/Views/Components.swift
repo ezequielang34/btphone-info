@@ -63,6 +63,8 @@ struct StatTile: View {
     var unit: String? = nil
     var symbol: String? = nil
     var emphasis = false
+    /// Complemento em cinza depois da unidade, ex.: "(172 ms com EQ)".
+    var extra: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -80,6 +82,13 @@ struct StatTile: View {
                     .minimumScaleFactor(0.6)
                 if let unit {
                     Text(unit).font(.callout).foregroundStyle(.secondary)
+                }
+                if let extra {
+                    Text(extra)
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                 }
             }
         }
@@ -200,6 +209,16 @@ enum Fmt {
     static func kHz(_ rate: Double?) -> String {
         guard let rate, rate > 0 else { return "—" }
         return (rate / 1000).formatted(.number.precision(.fractionLength(0...1)).locale(Localizer.current.locale))
+    }
+
+    /// Latência de saída somada ao atraso do equalizador, quando ele está processando esta saída.
+    @MainActor
+    static func latencyWithEQ(_ audio: AudioRouteInfo?) -> String? {
+        guard let audio, audio.isDefaultOutput, let base = audio.latencyMs else { return nil }
+        let engine = EqualizerStore.shared.engine
+        guard let frames = engine.appliedBufferFrames, engine.currentSampleRate > 0 else { return nil }
+        let eq = Double(frames * 2) / engine.currentSampleRate * 1000
+        return L("(%@ ms com EQ)", ms(base + eq))
     }
 
     static func ms(_ v: Double?) -> String {
