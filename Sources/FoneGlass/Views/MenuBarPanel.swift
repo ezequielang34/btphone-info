@@ -42,7 +42,7 @@ struct MenuBarPanel: View {
                     openSettings()
                     NSApp.activate()
                 } label: {
-                    Label(L("Versão %@ disponível", latest.version), systemImage: "arrow.down.circle.fill")
+                    Label(L("Versão %@ disponível", latest.label), systemImage: "arrow.down.circle.fill")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glassProminent)

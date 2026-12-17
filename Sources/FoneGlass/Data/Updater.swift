@@ -14,6 +14,25 @@ struct AppRelease: Equatable, Sendable {
     var assetSize: Int
     /// SHA-256 do zip, do campo "digest" que o GitHub calcula para cada arquivo.
     var sha256: String?
+    /// Build publicado (do nome do zip, "…-build9.zip", ou das notas, "**Build 9:**").
+    /// Uma mesma versão pode ganhar builds novos com correções.
+    var build: Int?
+
+    /// Mais nova que o app aberto: versão maior, ou a mesma versão com build maior.
+    var isNewerThanInstalled: Bool {
+        if AppVersion.isNewer(version, than: AppVersion.current) { return true }
+        guard !AppVersion.isNewer(AppVersion.current, than: version), let build else { return false }
+        return build > AppVersion.buildNumber
+    }
+
+    /// "1.2", ou "1.1 (build 9)" quando é um build novo da versão instalada.
+    var label: String {
+        if let build, !AppVersion.isNewer(version, than: AppVersion.current) { return L("%@ (build %@)", version, String(build)) }
+        return version
+    }
+
+    /// Chave para "deixar para depois" (versão e build).
+    var key: String { version + "+" + String(build ?? 0) }
 }
 
 enum AppVersion {
@@ -28,8 +47,16 @@ enum AppVersion {
     }
 
     static var build: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0"
+        #if DEBUG
+        // Diagnóstico: finge ser um build antigo para testar o aviso de build novo.
+        if let i = CommandLine.arguments.firstIndex(of: "--pretend-build"), i + 1 < CommandLine.arguments.count {
+            return CommandLine.arguments[i + 1]
+        }
+        #endif
+        return Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0"
     }
+
+    static var buildNumber: Int { Int(build) ?? 0 }
 
     /// "v1.2.0" → [1, 2, 0]. Sufixos como "-beta" são ignorados.
     static func components(_ text: String) -> [Int] {
@@ -111,7 +138,7 @@ final class Updater {
     }
 
     var updateAvailable: Bool {
-        latest.map { AppVersion.isNewer($0.version, than: AppVersion.current) } ?? false
+        latest?.isNewerThanInstalled ?? false
     }
 
     var isBusy: Bool { phase != .idle }
@@ -165,13 +192,13 @@ final class Updater {
     /// Não mostra o aviso desta versão de novo por 24 horas.
     func postpone() {
         guard let latest else { return }
-        defaults.set(latest.version, forKey: "updatePostponedVersion")
+        defaults.set(latest.key, forKey: "updatePostponedVersion")
         defaults.set(Date().addingTimeInterval(24 * 3600), forKey: "updatePostponedUntil")
         UpdatePrompt.close()
     }
 
     private func isPostponed(_ release: AppRelease) -> Bool {
-        guard defaults.string(forKey: "updatePostponedVersion") == release.version,
+        guard defaults.string(forKey: "updatePostponedVersion") == release.key,
               let until = defaults.object(forKey: "updatePostponedUntil") as? Date else { return false }
         return until > Date()
     }
@@ -291,7 +318,20 @@ final class Updater {
         let sha = asset.digest.flatMap { $0.hasPrefix("sha256:") ? String($0.dropFirst(7)).lowercased() : nil }
         return AppRelease(tag: release.tagName, version: AppVersion.display(release.tagName),
                           notes: release.body ?? "", publishedAt: release.publishedAt, pageURL: release.htmlUrl,
-                          assetURL: asset.browserDownloadUrl, assetSize: asset.size, sha256: sha)
+                          assetURL: asset.browserDownloadUrl, assetSize: asset.size, sha256: sha,
+                          build: Self.publishedBuild(assetName: asset.name, notes: release.body ?? ""))
+    }
+
+    /// Build do nome do zip ("…-build9.zip") ou, se não tiver, o maior "**Build N:**" das notas.
+    nonisolated static func publishedBuild(assetName: String, notes: String) -> Int? {
+        func numbers(_ pattern: String, in text: String) -> [Int] {
+            guard let re = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return [] }
+            return re.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap {
+                Range($0.range(at: 1), in: text).flatMap { Int(text[$0]) }
+            }
+        }
+        if let b = numbers(#"build[-_ ]?(\d+)"#, in: assetName).first { return b }
+        return numbers(#"\*\*Build (\d+):\*\*"#, in: notes).max()
     }
 
     // MARK: Conferir e trocar o app
@@ -319,6 +359,8 @@ final class Updater {
                   info["CFBundleIdentifier"] as? String == Bundle.main.bundleIdentifier,
                   let version = info["CFBundleShortVersionString"] as? String,
                   AppVersion.isNewer(version, than: AppVersion.current)
+                    || (!AppVersion.isNewer(AppVersion.current, than: version)
+                        && Int(info["CFBundleVersion"] as? String ?? "") ?? 0 > AppVersion.buildNumber)
             else { throw UpdateError.badBundle }
             guard run("/usr/bin/codesign", ["--verify", "--deep", "--strict", app.path]) == 0 else {
                 throw UpdateError.signature

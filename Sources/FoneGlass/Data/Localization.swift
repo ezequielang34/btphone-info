@@ -186,6 +186,7 @@ private let translations: [String: (String, String)] = [
     "Aviso de música": ("Music alert", "Aviso de música"),
     "Mostra a capa, a música, o artista e o álbum ao trocar de faixa, pausar ou voltar a tocar no Spotify, Apple Music e outros apps de música.": ("Shows the cover, song, artist and album when the track changes, pauses or resumes in Spotify, Apple Music and other music apps.", "Muestra la portada, la canción, el artista y el álbum al cambiar de pista, pausar o reanudar en Spotify, Apple Music y otras apps de música."),
     "(%@ ms com EQ)": ("(%@ ms with EQ)", "(%@ ms con EQ)"),
+    "%@ (build %@)": ("%@ (build %@)", "%@ (build %@)"),
     "Latência": ("Latency", "Latencia"),
     "%@ amostras (%@ ms)": ("%@ samples (%@ ms)", "%@ muestras (%@ ms)"),
     "Menos amostras = menos atraso; mais amostras = mais folga contra estalos": ("Fewer samples = less delay; more samples = more headroom against clicks", "Menos muestras = menos retardo; más muestras = más margen contra chasquidos"),

@@ -48,7 +48,7 @@ struct UpdatePromptView: View {
                             .font(.title2.bold())
                         if let latest = updater.latest {
                             Text(L("O BTPhone Info %@ já pode ser instalado. Você está com a versão %@.",
-                                   latest.version, AppVersion.display(AppVersion.current)))
+                                   latest.label, L("%@ (build %@)", AppVersion.display(AppVersion.current), AppVersion.build)))
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -202,7 +202,7 @@ struct UpdatesSettingsPage: View {
         }
 
         if updater.updateAvailable, let latest = updater.latest {
-            GlassCard(title: L("Novidades da versão %@", latest.version), symbol: "sparkles", tint: .orange) {
+            GlassCard(title: L("Novidades da versão %@", latest.label), symbol: "sparkles", tint: .orange) {
                 if let date = latest.publishedAt {
                     Text(L("Publicada em %@", date.formatted(date: .long, time: .omitted)))
                         .font(.caption).foregroundStyle(.secondary)
@@ -258,7 +258,7 @@ struct UpdatesSettingsPage: View {
                 Text(L("Procurando atualizações…")).font(.callout)
             }
         } else if updater.updateAvailable, let latest = updater.latest {
-            Label(L("A versão %@ está disponível.", latest.version), systemImage: "arrow.down.circle.fill")
+            Label(L("A versão %@ está disponível.", latest.label), systemImage: "arrow.down.circle.fill")
                 .font(.callout.weight(.medium))
                 .foregroundStyle(.orange)
         } else if updater.latest != nil {
@@ -285,6 +285,7 @@ struct UpdatesSettingsPage: View {
 enum WhatsNew {
     private static var window: NSWindow?
     private static let lastVersionKey = "lastLaunchedVersion"
+    private static let lastBuildKey = "lastLaunchedBuild"
 
     /// Na abertura: se a versão mudou desde a última vez, mostra as notas das versões novas.
     static func checkOnLaunch() {
@@ -292,7 +293,17 @@ enum WhatsNew {
         let current = AppVersion.current
         // A 1.0 não guardava a versão; quem já usava o app tem outros ajustes salvos.
         let previous = defaults.string(forKey: lastVersionKey) ?? (usedBefore ? "1.0" : nil)
+        let previousBuild = defaults.integer(forKey: lastBuildKey)
         defaults.set(current, forKey: lastVersionKey)
+        defaults.set(AppVersion.buildNumber, forKey: lastBuildKey)
+        // Build novo da mesma versão (atualizado pelo aviso): mostra as notas desta versão.
+        if let previous, previous == current, previousBuild > 0, AppVersion.buildNumber > previousBuild {
+            Task {
+                try? await Task.sleep(for: .seconds(1.5))
+                showCurrent()
+            }
+            return
+        }
         guard let previous, AppVersion.isNewer(current, than: previous) else { return }
         let notes = ReleaseNotes.since(previous).filter { !AppVersion.isNewer($0.version, than: current) }
         guard !notes.isEmpty else { return }
