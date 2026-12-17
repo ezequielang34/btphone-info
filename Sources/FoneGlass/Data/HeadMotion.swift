@@ -1,3 +1,4 @@
+import AppKit
 import CoreMotion
 import Foundation
 import Observation
@@ -42,7 +43,12 @@ final class HeadMotion {
     private(set) var autoRecenteredAt: Date?
     @ObservationIgnored private var watchdog: Timer?
 
-    private init() {}
+    private init() {
+        // Toda vez que o app abre (ou volta para a frente), a posição atual é a de frente.
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.recenter() }
+        }
+    }
 
     func start() {
         users += 1

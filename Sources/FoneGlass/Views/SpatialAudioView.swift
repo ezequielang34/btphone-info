@@ -169,19 +169,35 @@ private struct HeadGauge: View {
                 Circle()
                     .strokeBorder(.secondary.opacity(0.25), style: StrokeStyle(lineWidth: 1, dash: [3, 4]))
                 if view == .top {
-                    speakers.rotationEffect(.degrees(tracking ? 0 : angle))
+                    speakers.rotationEffect(.degrees(tracking ? 0 : drawn))
                 }
-                head.rotationEffect(.degrees(view == .side ? -angle : angle))
+                head.rotationEffect(.degrees(drawn))
             }
             .frame(width: 130, height: 130)
             .animation(.linear(duration: 0.08), value: angle)
             Text(label).font(.caption.weight(.semibold))
-            Text(String(format: "%+.0f°", angle))
+            Text(valueText)
                 .font(.system(.title3, design: .rounded).weight(.semibold))
                 .monospacedDigit()
                 .contentTransition(.numericText())
         }
         .frame(maxWidth: .infinity)
+    }
+
+    /// Ângulo do desenho (graus, horário positivo). O CoreMotion conta virar para a
+    /// esquerda e inclinar para cima como positivos.
+    private var drawn: Double {
+        switch view {
+        case .top, .side: -angle
+        case .front: angle
+        }
+    }
+
+    private var valueText: String {
+        guard view == .top else { return String(format: "%+.0f°", angle) }
+        let deg = Int(abs(angle).rounded())
+        if deg == 0 { return "0°" }
+        return angle > 0 ? L("%@° à esquerda", String(deg)) : L("%@° à direita", String(deg))
     }
 
     private var speakers: some View {
