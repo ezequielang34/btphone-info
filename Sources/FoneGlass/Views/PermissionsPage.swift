@@ -82,7 +82,7 @@ private struct PermissionRow: View {
     private var purpose: String {
         switch kind {
         case .bluetooth: L("Ler bateria, sinal, codec e conexão dos fones Bluetooth, e conectar ou desconectar.")
-        case .accessibility: L("Trocar o modo de ruído dos AirPods (Cancelamento, Transparência, Adaptativo) pelo menu de Som.")
+        case .accessibility: L("Trocar o modo de ruído dos AirPods pelo menu de Som e esconder o pop-up de volume do macOS.")
         case .audioCapture: L("Passar o som pelo equalizador e pelo áudio espacial. Nada é gravado.")
         case .motion: L("Ler o movimento da cabeça pelos AirPods para o rastreamento do áudio espacial.")
         }

@@ -58,7 +58,18 @@ final class AppSettings {
     }
 
     var showVolumePopup: Bool {
-        didSet { defaults.set(showVolumePopup, forKey: "showVolumePopup") }
+        didSet {
+            defaults.set(showVolumePopup, forKey: "showVolumePopup")
+            VolumeKeys.shared.update()
+        }
+    }
+
+    /// Com o aviso de volume ligado, esconde o pop-up de volume do próprio macOS.
+    var hideSystemVolumeHUD: Bool {
+        didSet {
+            defaults.set(hideSystemVolumeHUD, forKey: "hideSystemVolumeHUD")
+            VolumeKeys.shared.update()
+        }
     }
 
     var showMediaPopup: Bool {
@@ -81,6 +92,7 @@ final class AppSettings {
         transparency = defaults.object(forKey: "transparency") as? Double ?? Self.defaultTransparency
         showConnectionPopup = defaults.object(forKey: "showConnectionPopup") as? Bool ?? true
         showVolumePopup = defaults.object(forKey: "showVolumePopup") as? Bool ?? true
+        hideSystemVolumeHUD = defaults.object(forKey: "hideSystemVolumeHUD") as? Bool ?? true
         showMediaPopup = defaults.object(forKey: "showMediaPopup") as? Bool ?? true
         refreshLaunchAtLogin()
     }

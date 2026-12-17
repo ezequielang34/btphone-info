@@ -223,6 +223,21 @@ struct SettingsView: View {
             }
             .toggleStyle(.switch)
 
+            if settings.showVolumePopup {
+                Toggle(isOn: $settings.hideSystemVolumeHUD) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L("Esconder o pop-up do macOS"))
+                        Text(ControlCenterBridge.isTrusted
+                             ? L("As teclas de volume e de mudo mostram só o aviso do app, sem o pop-up de volume do sistema.")
+                             : L("Precisa da permissão de Acessibilidade (aba Permissões). Até lá, o pop-up do macOS continua aparecendo."))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .toggleStyle(.switch)
+                .padding(.leading, 18)
+            }
+
             Divider()
 
             Toggle(isOn: $settings.showMediaPopup) {

@@ -517,4 +517,8 @@ private let translations: [String: (String, String)] = [
     "Não permitido": ("Not allowed", "No permitido"),
     "Negado": ("Denied", "Denegado"),
     "Ainda não pedido": ("Not asked yet", "Aún no solicitado"),
+    "Esconder o pop-up do macOS": ("Hide the macOS pop-up", "Ocultar el aviso de macOS"),
+    "As teclas de volume e de mudo mostram só o aviso do app, sem o pop-up de volume do sistema.": ("The volume and mute keys show only the app's pop-up, without the system volume pop-up.", "Las teclas de volumen y silencio muestran solo el aviso de la app, sin el aviso de volumen del sistema."),
+    "Precisa da permissão de Acessibilidade (aba Permissões). Até lá, o pop-up do macOS continua aparecendo.": ("Needs the Accessibility permission (Permissions tab). Until then, the macOS pop-up keeps showing.", "Necesita el permiso de Accesibilidad (pestaña Permisos). Hasta entonces, el aviso de macOS sigue apareciendo."),
+    "Trocar o modo de ruído dos AirPods pelo menu de Som e esconder o pop-up de volume do macOS.": ("Switch the AirPods noise mode through the Sound menu and hide the macOS volume pop-up.", "Cambiar el modo de ruido de los AirPods desde el menú de Sonido y ocultar el aviso de volumen de macOS."),
 ]

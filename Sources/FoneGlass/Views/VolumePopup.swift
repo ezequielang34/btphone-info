@@ -18,6 +18,7 @@ final class VolumePopupController {
             self?.show(change)
         }
         VolumeWatcher.shared.start()
+        VolumeKeys.shared.update()
     }
 
     func show(_ change: VolumeWatcher.Change) {
