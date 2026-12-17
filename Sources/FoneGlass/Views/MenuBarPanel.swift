@@ -64,8 +64,7 @@ struct MenuBarPanel: View {
         }
         .padding(18)
         .frame(width: 370)
-        .appGlass(in: .rect(cornerRadius: 26))
-        .floatingShadow()
+        .appGlass(in: .rect(cornerRadius: 26), floating: true)
         // Espaço para a sombra (mais embaixo, onde ela cai).
         .padding(.top, 12)
         .padding(.horizontal, 24)

@@ -99,27 +99,20 @@ final class AppSettings {
 
     static let defaultTransparency = 0.4
 
-    /// O mesmo vidro para tudo (cards da janela, ajustes, painel da barra de menus,
-    /// menu de saída e pop-ups), para a barra de transparência mexer em todos igual.
-    /// No padrão (40%) é o Liquid Glass normal do sistema. Abaixo disso o vidro vai
-    /// ficando mais fechado (clareado com branco no modo claro, escurecido com preto
-    /// no escuro); acima, passa para o vidro transparente e vai perdendo a tinta.
-    func glass(dark: Bool) -> Glass {
+    /// Como a barra de transparência vira vidro, igual para tudo (cards da janela, ajustes,
+    /// painel e menu da barra de menus, pop-ups).
+    /// - 0% a 40% (padrão): o Liquid Glass normal, coberto por uma camada da cor do fundo
+    ///   que vai de quase opaca (0%) a nenhuma (40%).
+    /// - 40% a 100%: o próprio vidro vai sumindo, até ficar só um véu (100%).
+    struct GlassLook {
+        var fill: Double
+        var glassOpacity: Double
+    }
+
+    var glassLook: GlassLook {
         let t = transparency, d = Self.defaultTransparency
-        let base: Glass
-        let alpha: Double
-        if t < d {
-            base = .regular
-            alpha = (d - t) / d * 0.8
-        } else if t < 0.55 {
-            base = .regular
-            alpha = 0
-        } else {
-            base = .clear
-            alpha = (1 - t) / 0.45 * 0.3
-        }
-        guard alpha > 0.01 else { return base }
-        return base.tint((dark ? Color.black : Color.white).opacity(dark ? alpha : alpha * 0.9))
+        if t <= d { return GlassLook(fill: (d - t) / d * 0.85, glassOpacity: 1) }
+        return GlassLook(fill: 0, glassOpacity: 1 - (t - d) / (1 - d) * 0.85)
     }
 
     // MARK: Iniciar com o sistema
@@ -148,29 +141,45 @@ final class AppSettings {
 
 extension View {
     /// Aplica o vidro do app (o mesmo em toda parte) conforme a transparência e o modo claro/escuro.
-    func appGlass(in shape: some Shape) -> some View {
-        modifier(AppGlass(shape: AnyShape(shape)))
-    }
-}
-
-extension View {
-    /// Sombra das superfícies que flutuam sobre a tela (painel da barra de menus e pop-ups).
-    /// Como o vidro é transparente, a sombra aparece através dele: por isso é a mesma em todas.
-    func floatingShadow() -> some View { modifier(FloatingShadow()) }
-}
-
-private struct FloatingShadow: ViewModifier {
-    @Environment(\.colorScheme) private var scheme
-    func body(content: Content) -> some View {
-        content.shadow(color: .black.opacity(scheme == .dark ? 0.35 : 0.18), radius: 20, y: 8)
+    /// `floating`: superfícies soltas na tela (painel e pop-ups) ganham sombra só por fora.
+    func appGlass(in shape: some Shape, floating: Bool = false) -> some View {
+        modifier(AppGlass(shape: AnyShape(shape), floating: floating))
     }
 }
 
 private struct AppGlass: ViewModifier {
     let shape: AnyShape
+    let floating: Bool
     @Environment(\.colorScheme) private var scheme
 
     func body(content: Content) -> some View {
-        content.glassEffect(AppSettings.shared.glass(dark: scheme == .dark), in: shape)
+        let look = AppSettings.shared.glassLook
+        let dark = scheme == .dark
+        content
+            // Camada da cor do fundo por cima do vidro (deixa mais fechado).
+            .background {
+                if look.fill > 0.005 {
+                    shape.fill(Color(white: dark ? 0.11 : 0.96).opacity(look.fill))
+                }
+            }
+            // O vidro numa camada própria, para poder ir sumindo sem apagar o conteúdo.
+            .background {
+                Color.clear
+                    .glassEffect(.regular, in: shape)
+                    .opacity(look.glassOpacity)
+            }
+            // Sombra só do lado de fora: por dentro ela apareceria através do vidro.
+            .background {
+                if floating {
+                    shape.fill(.black)
+                        .shadow(color: .black.opacity(dark ? 0.4 : 0.2), radius: 18, y: 7)
+                        .mask {
+                            Rectangle().padding(-80)
+                                .overlay { shape.fill(.black).blendMode(.destinationOut) }
+                                .compositingGroup()
+                        }
+                        .allowsHitTesting(false)
+                }
+            }
     }
 }
