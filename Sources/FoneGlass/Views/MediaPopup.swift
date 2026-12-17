@@ -132,7 +132,8 @@ final class MediaPopupController {
         panel.setFrame(NSRect(x: x, y: y, width: Self.size.width, height: Self.size.height), display: true)
     }
 
-    static let size = CGSize(width: 460, height: 220)
+    /// A altura inclui folga embaixo do cartão para a sombra não ser cortada pela borda da janela.
+    static let size = CGSize(width: 460, height: 260)
 }
 
 @MainActor @Observable

@@ -96,7 +96,8 @@ final class VolumePopupController {
     }
 
     /// Espaço da janela (o card é menor; a sobra é margem para sombra e animação).
-    static let size = CGSize(width: 400, height: 200)
+    /// A altura inclui folga embaixo do cartão para a sombra não ser cortada pela borda da janela.
+    static let size = CGSize(width: 400, height: 240)
 }
 
 @MainActor @Observable

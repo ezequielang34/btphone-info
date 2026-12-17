@@ -93,7 +93,8 @@ final class ConnectionPopupController {
     }
 
     /// Espaço da janela (o card é menor; a sobra é margem para sombra e animação).
-    static let size = CGSize(width: 440, height: 330)
+    /// A altura inclui folga embaixo do cartão para a sombra não ser cortada pela borda da janela.
+    static let size = CGSize(width: 440, height: 380)
 }
 
 @MainActor @Observable
