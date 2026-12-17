@@ -17,6 +17,11 @@ struct SettingsView: View {
                 }
                 .frame(height: 820)
             }
+            Tab(L("Permissões"), systemImage: "lock.shield", value: AppSettings.SettingsTab.permissions) {
+                page { PermissionsPage() }
+                    .frame(height: 680)
+            }
+            .badge(Permissions.shared.allGranted ? 0 : Permissions.Kind.allCases.filter { Permissions.shared.states[$0] != .granted }.count)
             Tab(L("Atualizações"), systemImage: "arrow.down.circle", value: AppSettings.SettingsTab.updates) {
                 page { UpdatesSettingsPage() }
                     .frame(height: Updater.shared.updateAvailable ? 720 : 470)

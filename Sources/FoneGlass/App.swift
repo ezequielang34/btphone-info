@@ -81,6 +81,7 @@ struct FoneGlassApp: App {
                 case "popup":
                     if let d = store.audioDevices.first(where: \.isConnected) { popup.show(d, connected: true) }
                 case "settings": AppWindows.openSettings(tab: .settings)
+                case "permissions": AppWindows.openSettings(tab: .permissions)
                 case "updates": AppWindows.openSettings(tab: .updates)
                 case "about": AppWindows.openSettings(tab: .about)
                 case "whatsnew": WhatsNew.showCurrent()
