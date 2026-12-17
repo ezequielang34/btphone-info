@@ -30,7 +30,11 @@ struct VersionNotes: Identifiable, Sendable {
 
 enum ReleaseNotes {
     static let all: [VersionNotes] = [
-        VersionNotes(version: "1.2.0", build: "16", items: [
+        VersionNotes(version: "1.2.0", build: "17", items: [
+            .init(kind: .improved,
+                  pt: "Com o aviso de volume ligado, as teclas de volume e de mudo mostram só o aviso do app, sem o pop-up do macOS (opção “Esconder o pop-up do macOS”, precisa de Acessibilidade).",
+                  en: "With the volume alert on, the volume and mute keys show only the app's pop-up, without the macOS one (“Hide the macOS pop-up” option, needs Accessibility).",
+                  es: "Con el aviso de volumen activado, las teclas de volumen y silencio muestran solo el aviso de la app, sin el de macOS (opción “Ocultar el aviso de macOS”, necesita Accesibilidad)."),
             .init(kind: .new,
                   pt: "Aba Permissões nos Ajustes: Bluetooth, Acessibilidade, Gravação de Áudio do Sistema e Movimento, com para que serve cada uma, o estado ao vivo e um botão para permitir.",
                   en: "Permissions tab in Settings: Bluetooth, Accessibility, System Audio Recording and Motion, with what each one is for, its live status and a button to allow it.",
