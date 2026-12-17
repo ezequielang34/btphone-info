@@ -491,4 +491,5 @@ private let translations: [String: (String, String)] = [
     "Não foi possível criar a saída do áudio espacial": ("Couldn't create the spatial audio output", "No se pudo crear la salida del audio espacial"),
     "Não foi possível iniciar o misturador espacial": ("Couldn't start the spatial mixer", "No se pudo iniciar el mezclador espacial"),
     "Não foi possível iniciar o áudio espacial": ("Couldn't start spatial audio", "No se pudo iniciar el audio espacial"),
+    "Centraliza sozinho quando a cabeça fica parada por 5 segundos fora do centro.": ("Recenters by itself when your head stays still off-center for 5 seconds.", "Se centra solo cuando la cabeza se queda quieta fuera del centro durante 5 segundos."),
 ]

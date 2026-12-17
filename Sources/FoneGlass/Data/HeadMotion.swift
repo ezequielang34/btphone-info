@@ -30,6 +30,14 @@ final class HeadMotion {
     @ObservationIgnored private var recenterNext = true
     @ObservationIgnored private var users = 0
     @ObservationIgnored private var lastUpdate = Date.distantPast
+    /// Centralização automática: posição em que a cabeça parou e desde quando.
+    @ObservationIgnored private var stillSince = Date()
+    @ObservationIgnored private var stillAnchor = (yaw: 0.0, pitch: 0.0, roll: 0.0)
+    /// Tempo parado até centralizar sozinho, e quanto a cabeça pode mexer e ainda contar como parada.
+    static let autoRecenterDelay: TimeInterval = 5
+    static let stillTolerance = 3.0
+    /// Momento da última centralização automática (para a aba mostrar um aviso rápido).
+    private(set) var autoRecenteredAt: Date?
     @ObservationIgnored private var watchdog: Timer?
 
     private init() {}
@@ -50,7 +58,11 @@ final class HeadMotion {
     }
 
     /// A posição atual passa a ser a de frente.
-    func recenter() { recenterNext = true }
+    func recenter() {
+        recenterNext = true
+        stillAnchor = (0, 0, 0)
+        stillSince = Date()
+    }
 
     private func begin() {
         if CMHeadphoneMotionManager.authorizationStatus() == .denied || CMHeadphoneMotionManager.authorizationStatus() == .restricted {
@@ -95,5 +107,31 @@ final class HeadMotion {
         if abs(p - pitch) >= 0.5 { pitch = p }
         if abs(r - roll) >= 0.5 { roll = r }
         if state != .tracking { state = .tracking }
+        autoRecenter(y, p, r)
+    }
+
+    /// Cabeça parada por 5 s fora do centro (ex.: virou para outra tela e ficou):
+    /// essa posição passa a ser a de frente.
+    #if DEBUG
+    var debugStill: String { String(format: "parado=%.1fs âncora=(%+.0f %+.0f %+.0f) amostras=%d", Date().timeIntervalSince(stillSince), stillAnchor.yaw, stillAnchor.pitch, stillAnchor.roll, debugSamples) }
+    var debugSamples = 0
+    #endif
+
+    private func autoRecenter(_ y: Double, _ p: Double, _ r: Double) {
+        #if DEBUG
+        debugSamples += 1
+        #endif
+        let moved = max(abs(y - stillAnchor.yaw), abs(p - stillAnchor.pitch), abs(r - stillAnchor.roll))
+        if moved > Self.stillTolerance {
+            stillAnchor = (y, p, r)
+            stillSince = Date()
+            return
+        }
+        let offCenter = max(abs(y), abs(p), abs(r))
+        guard offCenter > Self.stillTolerance, Date().timeIntervalSince(stillSince) >= Self.autoRecenterDelay else { return }
+        recenterNext = true
+        stillAnchor = (0, 0, 0)
+        stillSince = Date()
+        autoRecenteredAt = Date()
     }
 }

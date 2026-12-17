@@ -132,6 +132,9 @@ private struct HeadTrackingCard: View {
             .frame(maxWidth: .infinity)
             .opacity(motion.state == .tracking ? 1 : 0.35)
 
+            Label(L("Centraliza sozinho quando a cabeça fica parada por 5 segundos fora do centro."), systemImage: "scope")
+                .font(.caption)
+                .foregroundStyle(.secondary)
             if let note = note(motion.state) {
                 Label(note, systemImage: "info.circle")
                     .font(.callout)

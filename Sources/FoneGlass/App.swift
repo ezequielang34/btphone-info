@@ -111,6 +111,24 @@ struct FoneGlassApp: App {
                 NSApp.terminate(nil)
             }
         }
+        if CommandLine.arguments.contains("--test-head") {
+            // Diagnóstico: grava os ângulos da cabeça por 20 s e as centralizações automáticas.
+            Task { @MainActor in
+                let m = HeadMotion.shared
+                m.start()
+                var log = ""
+                var lastAuto: Date?
+                for i in 0..<40 {
+                    try? await Task.sleep(for: .milliseconds(500))
+                    let auto = m.autoRecenteredAt != lastAuto ? " <- centralizou sozinho" : ""
+                    lastAuto = m.autoRecenteredAt
+                    log += String(format: "%4.1fs %@ yaw=%+.0f pitch=%+.0f roll=%+.0f%@\n", Double(i + 1) / 2, "\(m.state)", m.yaw, m.pitch, m.roll, auto + " " + m.debugStill)
+                }
+                m.stop()
+                try? log.write(toFile: NSHomeDirectory() + "/Library/Caches/btphone-head-test.txt", atomically: true, encoding: .utf8)
+                NSApp.terminate(nil)
+            }
+        }
         if CommandLine.arguments.contains("--test-nowplaying") {
             // Diagnóstico: Spotify tocando, pausa, navegador toca, aba fecha, Spotify volta a tocar.
             Task { @MainActor in
