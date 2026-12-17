@@ -205,6 +205,36 @@ struct FoneGlassApp: App {
                 NSApp.terminate(nil)
             }
         }
+        if CommandLine.arguments.contains("--test-switch") {
+            // Diagnóstico: liga o áudio espacial só no HD-II, troca a saída para ele e de volta.
+            Task { @MainActor in
+                let sp = SpatialAudio.shared
+                func id(_ name: String) -> AudioDeviceID? { AudioSystem.deviceIDs().first { AudioSystem.outputDevice($0)?.name.contains(name) == true } }
+                try? await Task.sleep(for: .seconds(2))
+                guard let usb = id("HD-II"), let original = AudioSystem.defaultDevice(output: true),
+                      let usbKey = AudioSystem.outputDevice(usb)?.key else { NSApp.terminate(nil); return }
+                var log = "início: saída=\(sp.outputKey ?? "-") status=\(sp.status)\n"
+                sp.edit(usbKey)
+                sp.enabled = true; sp.chosenApps = ["com.spotify.client"]; sp.headTracking = false
+                sp.editOutput()
+                log += "HD-II ligado nos ajustes; saída ainda: status=\(sp.status)\n"
+                _ = AudioSystem.setDefaultDevice(usb, output: true)
+                for t in 1...4 {
+                    try? await Task.sleep(for: .seconds(1))
+                    log += String(format: "  +%ds no HD-II: editando=%@ ligado=%@ status=%@ in=%.3f out=%.3f\n", t, sp.editingName, "\(sp.enabled)", "\(sp.status)", sp.render.debugInPeak, sp.render.debugOutPeak)
+                    sp.render.debugInPeak = 0; sp.render.debugOutPeak = 0
+                }
+                _ = AudioSystem.setDefaultDevice(original, output: true)
+                for t in 1...2 {
+                    try? await Task.sleep(for: .seconds(1))
+                    log += "  +\(t)s de volta: editando=\(sp.editingName) ligado=\(sp.enabled) status=\(sp.status)\n"
+                }
+                sp.forget(usbKey)
+                log += "fim: saída=\(sp.outputKey ?? "-") salvos=\(sp.devices.count)\n"
+                try? log.write(toFile: NSHomeDirectory() + "/Library/Caches/btphone-switch.txt", atomically: true, encoding: .utf8)
+                NSApp.terminate(nil)
+            }
+        }
         if CommandLine.arguments.contains("--test-head") {
             // Diagnóstico: grava os ângulos da cabeça por 20 s e as centralizações automáticas.
             Task { @MainActor in
