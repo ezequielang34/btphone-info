@@ -64,6 +64,8 @@ There is also a menu bar icon, the same size as the system icons, that changes w
 6. The first time you turn on the equalizer or spatial audio, macOS asks for **System Audio Recording** permission. Without it everything else still works.
 7. To see head tracking, allow **Motion & Fitness** when asked (AirPods Pro, AirPods 3rd generation or newer, AirPods Max).
 
+All of these appear in **Settings › Permissions**, with their status and a button to allow each one. macOS keeps them after updates.
+
 Requires macOS 26 or later, on Apple Silicon or Intel.
 
 ### Uninstall
@@ -93,7 +95,7 @@ Only the Command Line Tools are needed (no Xcode):
 open "build/BTPhone Info.app"
 ```
 
-Local builds are signed with a code signing certificate named **BTPhone Info Local Signing** if your keychain has one, so the Bluetooth and Accessibility permissions carry over to new builds; without it they are ad-hoc signed and macOS asks again after each build.
+All builds (local and `dist`) are signed with a code signing certificate named **BTPhone Info Local Signing** if your keychain has one, so the permissions carry over to new builds and updates; `Scripts/make_signing_cert.sh` creates it once (keep a backup). Without it they are ad-hoc signed and macOS asks again after each build.
 
 The permissions are the same as in [Install](#install).
 
@@ -114,7 +116,7 @@ open "build/BTPhone Info.app" --args --test-popup AirPods  # shows the connect a
 
 ## Changes
 
-- **1.2.0 (build 15):** spatial audio settings for each device (on/off, apps and head tracking), switching automatically with the Mac's output. **Build 14:** new Spatial Audio tab: spatial audio in any app, with optional AirPods head tracking shown live, automatic recentering and its delay added to the output latency; fixed a crash on launch while registering Bluetooth notifications.
+- **1.2.0 (build 16):** Permissions tab in Settings (Bluetooth, Accessibility, System Audio Recording, Motion) with live status; releases now have a fixed signature, so macOS keeps the permissions after updates. **Build 15:** spatial audio settings for each device (on/off, apps and head tracking), switching automatically with the Mac's output. **Build 14:** new Spatial Audio tab: spatial audio in any app, with optional AirPods head tracking shown live, automatic recentering and its delay added to the output latency; fixed a crash on launch while registering Bluetooth notifications.
 - **1.1.1 (build 13):** the music pop-up no longer appears when the browser stops playing or a tab closes. **Build 12:** the pop-up shadow is no longer cut off at the top. **Build 11:** flat white background (#F6F6F6) in the light theme. **Build 10:** real Liquid Glass across the app, with one transparency setting for the window, panel and pop-ups; rebuilt menu bar panel with an output list that updates by itself and connects paired headphones; sharp menu bar icon that follows the sound output; pop-up and panel shadows fixed; new builds of the same version are offered as updates; the equalizer delay is measured on every audio cycle.
 - **1.1 (build 5):** wired headphones (3.5 mm jack and USB), sample rate and format picker, 30-band parametric equalizer per device with AutoEq import, the headphones' Bluetooth version in the Audio card, steadier battery readings, and automatic updates (Settings › Updates). Version 1.0 has no updater, so install 1.1 by hand once.
 - **1.0 (build 4):** closing the window keeps the app in the menu bar, out of the Dock.

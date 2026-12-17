@@ -30,7 +30,15 @@ struct VersionNotes: Identifiable, Sendable {
 
 enum ReleaseNotes {
     static let all: [VersionNotes] = [
-        VersionNotes(version: "1.2.0", build: "15", items: [
+        VersionNotes(version: "1.2.0", build: "16", items: [
+            .init(kind: .new,
+                  pt: "Aba Permissões nos Ajustes: Bluetooth, Acessibilidade, Gravação de Áudio do Sistema e Movimento, com para que serve cada uma, o estado ao vivo e um botão para permitir.",
+                  en: "Permissions tab in Settings: Bluetooth, Accessibility, System Audio Recording and Motion, with what each one is for, its live status and a button to allow it.",
+                  es: "Pestaña Permisos en Ajustes: Bluetooth, Accesibilidad, Grabación de Audio del Sistema y Movimiento, con para qué sirve cada uno, su estado en vivo y un botón para permitirlo."),
+            .init(kind: .improved,
+                  pt: "O app agora tem assinatura fixa: o macOS guarda as permissões e não pede de novo a cada atualização. Ao atualizar para este build, ele ainda pode pedir uma última vez.",
+                  en: "The app now has a fixed signature: macOS keeps the permissions and doesn't ask again after every update. When updating to this build, it may ask one last time.",
+                  es: "La app ahora tiene firma fija: macOS guarda los permisos y no los vuelve a pedir en cada actualización. Al actualizar a esta compilación, puede pedirlos una última vez."),
             .init(kind: .improved,
                   pt: "O áudio espacial tem ajustes próprios para cada dispositivo (ligado, apps e rastreamento de cabeça), que trocam sozinhos com a saída do Mac, e um menu para ajustar outros fones, como no equalizador.",
                   en: "Spatial audio has its own settings for each device (on/off, apps and head tracking), which switch automatically with the Mac's output, and a menu to adjust other headphones, like the equalizer.",

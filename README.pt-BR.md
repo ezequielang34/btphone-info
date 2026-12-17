@@ -64,6 +64,8 @@ Também tem um ícone na barra de menus, do tamanho dos ícones do sistema, que 
 6. Na primeira vez que você ligar o equalizador ou o áudio espacial, o macOS pede a permissão de **Gravação de Áudio do Sistema**. Sem ela, o resto funciona normalmente.
 7. Para ver o rastreamento de cabeça, permita **Movimento e Condicionamento** quando for pedido (AirPods Pro, AirPods 3ª geração ou mais novos, AirPods Max).
 
+Todas aparecem em **Ajustes › Permissões**, com o estado e um botão para permitir cada uma. O macOS as guarda depois das atualizações.
+
 Precisa do macOS 26 ou mais novo, em Apple Silicon ou Intel.
 
 ### Desinstalar
@@ -93,7 +95,7 @@ Precisa só das Command Line Tools (não precisa do Xcode):
 open "build/BTPhone Info.app"
 ```
 
-Os builds locais são assinados com um certificado de assinatura de código chamado **BTPhone Info Local Signing**, se ele existir nas suas Chaves; assim as permissões de Bluetooth e Acessibilidade continuam valendo nos builds novos. Sem ele, a assinatura é ad-hoc e o macOS pede as permissões de novo a cada build.
+Todos os builds (locais e `dist`) são assinados com um certificado de assinatura de código chamado **BTPhone Info Local Signing**, se ele existir nas suas Chaves; assim as permissões continuam valendo nos builds novos e nas atualizações. O `Scripts/make_signing_cert.sh` cria esse certificado uma vez (guarde um backup). Sem ele, a assinatura é ad-hoc e o macOS pede as permissões de novo a cada build.
 
 As permissões são as mesmas de [Instalar](#instalar).
 
@@ -114,7 +116,7 @@ open "build/BTPhone Info.app" --args --test-popup AirPods  # mostra o aviso de c
 
 ## Mudanças
 
-- **1.2.0 (build 15):** áudio espacial com ajustes para cada dispositivo (ligado, apps e rastreamento de cabeça), trocando sozinhos com a saída do Mac. **Build 14:** nova aba Áudio espacial: áudio espacial em qualquer app, com rastreamento de cabeça opcional pelos AirPods mostrado ao vivo, centralização automática e o atraso somado à latência de saída; corrigido o app fechando ao abrir, ao registrar os avisos de Bluetooth.
+- **1.2.0 (build 16):** aba Permissões nos Ajustes (Bluetooth, Acessibilidade, Gravação de Áudio do Sistema, Movimento) com o estado ao vivo; as releases passam a ter assinatura fixa, e o macOS guarda as permissões depois das atualizações. **Build 15:** áudio espacial com ajustes para cada dispositivo (ligado, apps e rastreamento de cabeça), trocando sozinhos com a saída do Mac. **Build 14:** nova aba Áudio espacial: áudio espacial em qualquer app, com rastreamento de cabeça opcional pelos AirPods mostrado ao vivo, centralização automática e o atraso somado à latência de saída; corrigido o app fechando ao abrir, ao registrar os avisos de Bluetooth.
 - **1.1.1 (build 13):** o pop-up de música não aparece mais quando o navegador para de tocar ou a aba fecha. **Build 12:** a sombra dos pop-ups não é mais cortada em cima. **Build 11:** fundo branco chapado (#F6F6F6) no tema claro. **Build 10:** Liquid Glass de verdade em todo o app, com uma só transparência para janela, painel e pop-ups; painel da barra de menus refeito, com lista de saídas que atualiza sozinha e conecta fones pareados; ícone da barra de menus nítido e seguindo a saída de som; sombras dos pop-ups e do painel corrigidas; builds novos da mesma versão chegam como atualização; o atraso do equalizador é medido a cada ciclo de áudio.
 - **1.1 (build 5):** fones com fio (P2 e USB), escolha de taxa de amostragem e formato, equalizador paramétrico de 30 bandas por dispositivo com importação do AutoEq, versão do Bluetooth do fone no card de Áudio, bateria mais estável e atualização automática (Ajustes › Atualizações). A versão 1.0 não tem o atualizador, então instale a 1.1 manualmente uma vez.
 - **1.0 (build 4):** fechar a janela mantém o app na barra de menus, fora do Dock.
