@@ -58,6 +58,7 @@ final class SystemAudioEQ {
     @ObservationIgnored private var listening = false
     @ObservationIgnored private var rebuildTask: Task<Void, Never>?
     @ObservationIgnored private var builtExclusions: [AudioObjectID] = []
+    @ObservationIgnored private var tapDescription: CATapDescription?
     /// Avisa quando a taxa da saída muda (pelo BTPhone Info ou pela Configuração de Áudio e MIDI).
     @ObservationIgnored private var rateListener: (device: AudioObjectID, block: AudioObjectPropertyListenerBlock)?
 
@@ -123,6 +124,7 @@ final class SystemAudioEQ {
         let excluded = (ownProcess == kAudioObjectUnknown ? [] : [ownProcess]) + SpatialAudio.shared.tappedProcesses
         builtExclusions = excluded
         let tap = CATapDescription(stereoGlobalTapButExcludeProcesses: excluded)
+        tapDescription = tap
         tap.uuid = UUID()
         tap.name = "BTPhone Info EQ"
         tap.isPrivate = true
@@ -239,7 +241,14 @@ final class SystemAudioEQ {
         guard wanted, status != .denied else { return }
         let own = CA.processObject(pid: getpid())
         let now = (own == kAudioObjectUnknown ? [] : [own]) + SpatialAudio.shared.tappedProcesses
-        if now != builtExclusions { scheduleRebuild() }
+        guard now != builtExclusions else { return }
+        // Rodando: só troca a lista de excluídos, sem desmontar (sem corte e sem o som
+        // tocar em dobro enquanto remonta).
+        if tapID != kAudioObjectUnknown, let tapDescription {
+            tapDescription.processes = now
+            if CA.updateTap(tapID, tapDescription) { builtExclusions = now; return }
+        }
+        scheduleRebuild()
     }
 
     /// Ao trocar de saída (fone conectou, desconectou ou outro foi escolhido), remonta na nova.
@@ -471,6 +480,16 @@ enum AudioCapturePermission {
 // MARK: - Auxiliares do Core Audio
 
 enum CA {
+    /// Troca a descrição (a lista de processos) de um tap que já está rodando, sem cortar
+    /// o som. false = o sistema recusou; aí é preciso recriar o tap.
+    static func updateTap(_ tap: AudioObjectID, _ description: CATapDescription) -> Bool {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioTapPropertyDescription,
+                                                 mScope: kAudioObjectPropertyScopeGlobal,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        var ref = Unmanaged.passUnretained(description).toOpaque()
+        return AudioObjectSetPropertyData(tap, &address, 0, nil, UInt32(MemoryLayout<UnsafeMutableRawPointer>.size), &ref) == noErr
+    }
+
     static func defaultOutputDevice() -> AudioObjectID {
         var id = AudioObjectID(kAudioObjectUnknown)
         var size = UInt32(MemoryLayout<AudioObjectID>.size)

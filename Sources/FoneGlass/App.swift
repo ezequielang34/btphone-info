@@ -95,11 +95,15 @@ struct FoneGlassApp: App {
                 sp.chosenApps = [app]
                 sp.enabled = true
                 var log = ""
-                for s in 1...6 {
+                for s in 1...14 {
                     try? await Task.sleep(for: .seconds(1))
+                    if s == 6 { sp.chosenApps.insert("com.hnc.Discord"); log += "+ Discord\n" }
+                    if s == 10 { sp.chosenApps.remove("com.hnc.Discord"); log += "- Discord\n" }
                     let r = sp.render
-                    log += "t=\(s)s status=\(sp.status) calls=\(r.debugCalls) in=\(r.debugInPeak) out=\(r.debugOutPeak) err=\(r.debugRenderError) tapped=\(sp.tappedProcesses)\n"
-                    r.debugInPeak = 0; r.debugOutPeak = 0
+                    log += String(format: "t=%2ds calls=%d in=%.3f out=%.3f err=%d ciclo=%.2f/%.2fms frames=%@ difTam=%d salto=%.3f montagens=%d sobrecargas=%d tapped=%@ %@\n", s, r.debugCalls, r.debugInPeak, r.debugOutPeak, r.debugRenderError, r.debugMaxCycle, r.debugBudget, "\(r.debugFrames.sorted())", r.debugFrameMismatch, r.debugMaxJump, r.debugBuilds, r.debugOverloads, "\(sp.tappedProcesses)", "\(sp.status)")
+                    log += String(format: "      RMS ganho=%.2fx (%.1f dB)\n", sqrt(r.debugOutSq / max(r.debugInSq, 1e-12)), 10 * log10(r.debugOutSq / max(r.debugInSq, 1e-12)))
+                    r.debugInSq = 0; r.debugOutSq = 0
+                    r.debugInPeak = 0; r.debugOutPeak = 0; r.debugMaxCycle = 0; r.debugMaxJump = 0; r.debugFrames = []
                 }
                 sp.headTracking.toggle()
                 try? await Task.sleep(for: .seconds(1))

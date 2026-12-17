@@ -78,6 +78,8 @@ final class SpatialAudio {
     @ObservationIgnored private var rebuildTask: Task<Void, Never>?
     @ObservationIgnored private var appsTimer: Timer?
     @ObservationIgnored private var lastTargets: [AudioObjectID] = []
+    @ObservationIgnored private var tapDescription: CATapDescription?
+    @ObservationIgnored private var builtOutputUID: String?
 
     private init() {
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
@@ -138,8 +140,31 @@ final class SpatialAudio {
     private func build() {
         guard enabled else { return }
         let targets = Self.processes(for: chosenApps)
-        // Nada mudou e já está rodando: não remonta (evita um corte no som).
-        if targets == lastTargets, procID != nil, aggregateID != kAudioObjectUnknown { return }
+        let running = procID != nil && aggregateID != kAudioObjectUnknown && tapID != kAudioObjectUnknown
+        let output = CA.defaultOutputDevice()
+        let outputUID = output == kAudioObjectUnknown ? nil : CA.string(output, kAudioDevicePropertyDeviceUID)
+        if running, outputUID == builtOutputUID {
+            // Mesma saída: nada mudou, ou só a lista de processos (um app abriu ou fechou
+            // o som). Troca a lista no tap rodando, sem desmontar: sem corte nem estalo.
+            if targets == lastTargets { return }
+            if let tapDescription {
+                tapDescription.processes = targets
+                if CA.updateTap(tapID, tapDescription) {
+                    lastTargets = targets
+                    tappedProcesses = targets
+                    if targets.isEmpty {
+                        status = .waiting
+                    } else if case .running(let name, _) = status {
+                        status = .running(output: name, apps: Set(targets.compactMap { Self.appID(of: $0) }).count)
+                    } else {
+                        status = .running(output: CA.string(output, kAudioObjectPropertyName) ?? L("Saída atual"),
+                                          apps: Set(targets.compactMap { Self.appID(of: $0) }).count)
+                    }
+                    excludedProcessesChanged()
+                    return
+                }
+            }
+        }
         teardown()
         lastTargets = targets
         guard !targets.isEmpty else {
@@ -147,14 +172,15 @@ final class SpatialAudio {
             excludedProcessesChanged()
             return
         }
-        let output = CA.defaultOutputDevice()
-        guard output != kAudioObjectUnknown, let outputUID = CA.string(output, kAudioDevicePropertyDeviceUID) else {
+        guard let outputUID else {
             status = .failed(L("Nenhuma saída de áudio encontrada."))
             return
         }
         let outputName = CA.string(output, kAudioObjectPropertyName) ?? L("Saída atual")
 
         let tap = CATapDescription(stereoMixdownOfProcesses: targets)
+        tapDescription = tap
+        builtOutputUID = outputUID
         tap.uuid = UUID()
         tap.name = "BTPhone Info Spatial"
         tap.isPrivate = true
@@ -197,6 +223,12 @@ final class SpatialAudio {
         guard err == noErr else { return fail(L("Não foi possível iniciar o áudio espacial"), err) }
 
         tappedProcesses = targets
+        #if DEBUG
+        render.debugBuilds += 1
+        var ov = AudioObjectPropertyAddress(mSelector: kAudioDeviceProcessorOverload, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        let r = render
+        AudioObjectAddPropertyListenerBlock(newAggregate, &ov, .main) { _, _ in r.debugOverloads += 1 }
+        #endif
         status = .running(output: outputName, apps: Set(targets.compactMap { Self.appID(of: $0) }).count)
         excludedProcessesChanged()
     }
@@ -208,6 +240,13 @@ final class SpatialAudio {
     }
 
     private func teardown() {
+        // Abaixa o som em ~30 ms antes de parar, para não estalar.
+        if procID != nil, render.unit != nil {
+            render.fadeTarget = 0
+            Thread.sleep(forTimeInterval: 0.04)
+        }
+        tapDescription = nil
+        builtOutputUID = nil
         if aggregateID != kAudioObjectUnknown, let procID {
             AudioDeviceStop(aggregateID, procID)
             AudioDeviceDestroyIOProcID(aggregateID, procID)
@@ -251,7 +290,6 @@ final class SpatialAudio {
                                                 mElement: kAudioObjectPropertyElementMain)
         AudioObjectAddPropertyListenerBlock(system, &output, .main) { [weak self] _, _ in
             MainActor.assumeIsolated {
-                self?.lastTargets = []
                 self?.scheduleRebuild()
             }
         }
@@ -379,11 +417,30 @@ final class SpatialRenderState: @unchecked Sendable {
     /// O equalizador aplicado depois do efeito espacial, quando está ligado.
     let eq = EQRenderState()
     var eqEnabled = false
+    /// O misturador espacial deixa o som ~2 dB mais alto na média e até ~6 dB nos picos.
+    /// Compensa a média e segura os picos com um limitador, para nunca saturar (distorcer).
+    static let trim: Float = 0.8             // −2 dB: mesma altura média do som original
+    static let ceiling: Float = 0.94         // −0,5 dBFS
+    private var limiterGain: Float = 1
+    private var limiterRelease: Float = 0.9997
+    /// Fade de entrada/saída (0...1), para ligar, desligar e remontar sem estalo.
+    var fadeTarget: Float = 1
+    private var fade: Float = 0
+    private var fadeStep: Float = 1 / 1440
     #if DEBUG
     var debugCalls = 0
     var debugInPeak: Float = 0
     var debugOutPeak: Float = 0
     var debugRenderError: OSStatus = 0
+    var debugMaxCycle = 0.0          // ms
+    var debugBudget = 0.0            // ms por ciclo
+    var debugFrameMismatch = 0       // ciclos em que entrada e saída tinham tamanhos diferentes
+    var debugMaxJump: Float = 0      // maior salto entre amostras seguidas na saída (estalo)
+    var debugLastL: Float = 0
+    var debugFrames = Set<Int>()
+    var debugBuilds = 0
+    var debugOverloads = 0
+    var debugInSq = 0.0, debugOutSq = 0.0
     #endif
 
     init() {
@@ -440,6 +497,11 @@ final class SpatialRenderState: @unchecked Sendable {
         guard err == noErr else { AudioComponentInstanceDispose(au); return err }
         sampleTime = 0
         eq.reset()
+        limiterGain = 1
+        limiterRelease = Float(exp(-1 / (0.12 * sampleRate)))   // volta em ~120 ms
+        fade = 0
+        fadeTarget = 1
+        fadeStep = Float(1 / (0.03 * sampleRate))                // 30 ms
         unit = au
         return noErr
     }
@@ -465,6 +527,29 @@ final class SpatialRenderState: @unchecked Sendable {
         guard let unit, let first = outList.first(where: { $0.mNumberChannels > 0 }) else { silence(outList); return }
         let frames = min(Int(first.mDataByteSize) / (MemoryLayout<Float>.size * Int(first.mNumberChannels)), Self.maxFrames)
         guard frames > 0 else { return }
+        #if DEBUG
+        let t0 = DispatchTime.now().uptimeNanoseconds
+        defer {
+            let ms = Double(DispatchTime.now().uptimeNanoseconds - t0) / 1e6
+            debugMaxCycle = max(debugMaxCycle, ms)
+            debugBudget = Double(frames) / 48.0
+            debugFrames.insert(frames)
+            if let input, let (p, s, n) = channel(0, in: UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))) {
+                if n != frames { debugFrameMismatch += 1 }
+                for f in 0..<n { debugInSq += Double(p[f * s] * p[f * s]) }
+            }
+            if let d = outList.first?.mData?.assumingMemoryBound(to: Float.self) {
+                let nc = Int(outList[0].mNumberChannels)
+                for f in 0..<frames { debugOutSq += Double(d[f * nc] * d[f * nc]) }
+            }
+            if let d = outList.first?.mData?.assumingMemoryBound(to: Float.self) {
+                let nc = Int(outList[0].mNumberChannels)
+                var prev = debugLastL
+                for f in 0..<frames { let v = d[f * nc]; debugMaxJump = max(debugMaxJump, abs(v - prev)); prev = v }
+                debugLastL = prev
+            }
+        }
+        #endif
         currentInput = input
         for i in 0..<2 { scratch[i].mDataByteSize = UInt32(frames * MemoryLayout<Float>.size) }
         var flags = AudioUnitRenderActionFlags()
@@ -498,6 +583,39 @@ final class SpatialRenderState: @unchecked Sendable {
             }
         }
         if eqEnabled { eq.process(input: UnsafePointer(output), output: output) }
+        applyLevel(outList, frames: frames)
+    }
+
+    /// Compensação de nível, fade e limitador (ganho igual nos dois lados, para a imagem
+    /// espacial não se deslocar). Ataque imediato, liberação suave.
+    private func applyLevel(_ list: UnsafeMutableAudioBufferListPointer, frames: Int) {
+        // Ponteiros para esquerdo e direito, onde quer que estejam na saída.
+        var left: (UnsafeMutablePointer<Float>, Int)?
+        var right: (UnsafeMutablePointer<Float>, Int)?
+        for buf in list where right == nil {
+            let nc = Int(buf.mNumberChannels)
+            guard nc > 0, let d = buf.mData?.assumingMemoryBound(to: Float.self) else { continue }
+            for c in 0..<nc where right == nil {
+                if left == nil { left = (d + c, nc) } else { right = (d + c, nc) }
+            }
+        }
+        guard let (l, ls) = left else { return }
+        let stereo = right != nil
+        let (r, rs) = right ?? (l, ls)
+        let ceiling = Self.ceiling
+        var g = limiterGain, fd = fade
+        for f in 0..<frames {
+            if fd < fadeTarget { fd = min(fadeTarget, fd + fadeStep) } else if fd > fadeTarget { fd = max(fadeTarget, fd - fadeStep) }
+            let k = Self.trim * fd
+            let a = l[f * ls] * k, b = r[f * rs] * k
+            let peak = max(abs(a), abs(b))
+            let needed: Float = peak > ceiling ? ceiling / peak : 1
+            g = needed < g ? needed : needed + (g - needed) * limiterRelease
+            l[f * ls] = max(-1, min(1, a * g))
+            if stereo { r[f * rs] = max(-1, min(1, b * g)) }
+        }
+        limiterGain = g
+        fade = fd
     }
 
     /// Entrega ao misturador a captura do ciclo, separada em esquerdo e direito.
