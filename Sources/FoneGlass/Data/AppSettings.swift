@@ -118,7 +118,9 @@ final class AppSettings {
             alpha = (1 - t) / (1 - d) * 0.45
         }
         guard alpha > 0.01 else { return base }
-        return base.tint((dark ? Color.black : Color.white).opacity(dark ? alpha : alpha * 0.9))
+        // No escuro, um cinza grafite (como o fundo das janelas do macOS) em vez de preto,
+        // para o 0% ficar fechado sem virar um bloco preto.
+        return base.tint(dark ? Color(white: 0.2).opacity(alpha * 0.85) : Color.white.opacity(alpha * 0.9))
     }
 
     // MARK: Iniciar com o sistema
