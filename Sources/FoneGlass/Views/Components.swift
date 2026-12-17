@@ -217,7 +217,7 @@ enum Fmt {
         guard let audio, audio.isDefaultOutput, let base = audio.latencyMs else { return nil }
         let engine = EqualizerStore.shared.engine
         guard let frames = engine.appliedBufferFrames, engine.currentSampleRate > 0 else { return nil }
-        let eq = Double(frames * 2) / engine.currentSampleRate * 1000
+        let eq = engine.measuredDelayMs ?? Double(frames * 2) / engine.currentSampleRate * 1000
         return L("(%@ ms com EQ)", ms(base + eq))
     }
 

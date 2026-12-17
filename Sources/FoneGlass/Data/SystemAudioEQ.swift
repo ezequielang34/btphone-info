@@ -42,6 +42,10 @@ final class SystemAudioEQ {
     private(set) var appliedBufferFrames: UInt32?
     /// Taxa da saída em uso, para converter amostras em milissegundos.
     private(set) var currentSampleRate = 48_000.0
+    /// Atraso real que o equalizador adiciona, medido a cada ciclo de áudio (horário de
+    /// saída menos horário de captura). Inclui o buffer e as margens de segurança da saída.
+    private(set) var measuredDelayMs: Double?
+    @ObservationIgnored private var delayTimer: Timer?
 
     @ObservationIgnored let render = EQRenderState()
     @ObservationIgnored private var tapID = AudioObjectID(kAudioObjectUnknown)
@@ -149,7 +153,8 @@ final class SystemAudioEQ {
         let render = self.render
         var newProc: AudioDeviceIOProcID?
         // Sem fila: o bloco roda direto na thread de tempo real do Core Audio, sem um salto a mais.
-        err = AudioDeviceCreateIOProcIDWithBlock(&newProc, newAggregate, nil) { _, input, _, output, _ in
+        err = AudioDeviceCreateIOProcIDWithBlock(&newProc, newAggregate, nil) { _, input, inTime, output, outTime in
+            render.recordGap(outTime.pointee.mSampleTime - inTime.pointee.mSampleTime)
             render.process(input: input, output: output)
         }
         guard err == noErr, let newProc else { return fail(L("Não foi possível iniciar o equalizador"), err) }
@@ -159,6 +164,14 @@ final class SystemAudioEQ {
         guard err == noErr else { return fail(L("Não foi possível iniciar o equalizador"), err) }
         status = .running(output: outputName)
         watchRate(of: output)
+        delayTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.currentSampleRate > 0 else { return }
+                let gap = self.render.lastGap
+                let ms = gap > 0 ? gap / self.currentSampleRate * 1000 : nil
+                if ms.map({ ($0 * 10).rounded() }) != self.measuredDelayMs.map({ ($0 * 10).rounded() }) { self.measuredDelayMs = ms }
+            }
+        }
 
         #if DEBUG
         let info = "own=\(ownProcess) tap=\(newTap) agg=\(newAggregate) rate=\(sampleRate) perm=\(AudioCapturePermission.preflight())\n"
@@ -196,6 +209,10 @@ final class SystemAudioEQ {
             AudioDeviceDestroyIOProcID(aggregateID, procID)
         }
         procID = nil
+        delayTimer?.invalidate()
+        delayTimer = nil
+        measuredDelayMs = nil
+        render.recordGap(0)
         if aggregateID != kAudioObjectUnknown { AudioHardwareDestroyAggregateDevice(aggregateID) }
         aggregateID = AudioObjectID(kAudioObjectUnknown)
         appliedBufferFrames = nil
@@ -269,6 +286,11 @@ final class EQRenderState: @unchecked Sendable {
     }
 
     private let shared = OSAllocatedUnfairLock(initialState: Shared())
+    /// Último atraso medido (em quadros). Escrito pela thread de áudio, lido pela principal;
+    /// um Double alinhado, então a leitura nunca vê um valor pela metade.
+    private let gap = UnsafeMutablePointer<Double>.allocate(capacity: 1)
+    func recordGap(_ frames: Double) { gap.pointee = frames }
+    var lastGap: Double { gap.pointee }
     // Só a thread de áudio mexe nestes.
     private let active = UnsafeMutablePointer<Float>.allocate(capacity: EQRenderState.maxBands * 5)
     private let state = UnsafeMutablePointer<Float>.allocate(capacity: EQRenderState.maxChannels * EQRenderState.maxBands * 2)
@@ -282,11 +304,13 @@ final class EQRenderState: @unchecked Sendable {
     #endif
 
     init() {
+        gap.initialize(to: 0)
         active.initialize(repeating: 0, count: Self.maxBands * 5)
         state.initialize(repeating: 0, count: Self.maxChannels * Self.maxBands * 2)
     }
 
     deinit {
+        gap.deallocate()
         active.deallocate()
         state.deallocate()
     }

@@ -562,7 +562,10 @@ private struct EQLatencyRow: View {
         guard let applied = engine.appliedBufferFrames else {
             return L("Vale quando o equalizador está ligado. Valores baixos podem causar estalos; se ouvir algum, aumente.")
         }
-        let total = ms(applied * 2)
+        // Atraso medido (buffer + margens da saída); antes da primeira medição, a conta de dois ciclos.
+        let delay = engine.measuredDelayMs ?? Double(applied * 2) / engine.currentSampleRate * 1000
+        let total = String(format: "%.1f", delay)
+            .replacingOccurrences(of: ".", with: AppSettings.shared.language == .enUS ? "." : ",")
         if applied > engine.bufferFrames {
             return L("Em uso: %@ amostras, o mínimo que esta saída aceita. Atraso do equalizador: cerca de %@ ms.", String(applied), total)
         }
