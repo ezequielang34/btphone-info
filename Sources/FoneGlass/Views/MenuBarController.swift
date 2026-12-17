@@ -140,8 +140,20 @@ final class MenuBarController: NSObject {
     }
 }
 
-/// Painel sem borda que nunca vira a janela ativa (mesmo vidro dos pop-ups).
-final class MenuPanelWindow: NSPanel {
+/// Janela flutuante (painel da barra de menus e pop-ups) que se desenha sempre como
+/// janela ativa. Numa janela inativa o macOS troca o Liquid Glass por uma versão
+/// achatada (mais desfoque, sem refração nem brilho nas bordas), que quase não muda
+/// com a transparência. Estas janelas nunca são a ativa, então ficariam sempre assim.
+/// Só muda o desenho: o teclado continua no app em que você está.
+class GlassPanel: NSPanel {
+    @objc func _hasActiveAppearance() -> Bool { true }
+    @objc func _hasActiveAppearanceIgnoringKeyFocus() -> Bool { true }
+    @objc func _hasKeyAppearance() -> Bool { true }
+    @objc func _hasMainAppearance() -> Bool { true }
+}
+
+/// Painel sem borda que nunca vira a janela ativa (não toma o teclado de outro app).
+final class MenuPanelWindow: GlassPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 }

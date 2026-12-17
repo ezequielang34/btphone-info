@@ -62,7 +62,7 @@ final class ConnectionPopupController {
     }
 
     private func makePanel() -> NSPanel {
-        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: Self.size.width, height: Self.size.height),
+        let panel = GlassPanel(contentRect: NSRect(x: 0, y: 0, width: Self.size.width, height: Self.size.height),
                             styleMask: [.borderless, .nonactivatingPanel],
                             backing: .buffered, defer: false)
         panel.isOpaque = false

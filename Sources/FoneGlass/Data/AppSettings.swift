@@ -100,19 +100,25 @@ final class AppSettings {
     static let defaultTransparency = 0.4
 
     /// Como a barra de transparência vira vidro, igual para tudo (cards da janela, ajustes,
-    /// painel e menu da barra de menus, pop-ups).
-    /// - 0% a 40% (padrão): o Liquid Glass normal, coberto por uma camada da cor do fundo
-    ///   que vai de quase opaca (0%) a nenhuma (40%).
-    /// - 40% a 100%: o próprio vidro vai sumindo, até ficar só um véu (100%).
-    struct GlassLook {
-        var fill: Double
-        var glassOpacity: Double
-    }
-
-    var glassLook: GlassLook {
+    /// painel e menu da barra de menus, pop-ups). Só usa o que o próprio Liquid Glass oferece
+    /// (o tipo de vidro e a tinta), para não perder a refração e os reflexos das bordas.
+    /// - 0% a 40% (padrão): vidro normal (.regular) com uma tinta da cor do fundo que vai
+    ///   de forte (0%) a nenhuma (40%, o Liquid Glass do sistema).
+    /// - 40% a 100%: vidro transparente (.clear), com uma tinta escurecendo (ou clareando)
+    ///   que vai sumindo até o vidro transparente puro (100%).
+    func glass(dark: Bool) -> Glass {
         let t = transparency, d = Self.defaultTransparency
-        if t <= d { return GlassLook(fill: (d - t) / d * 0.85, glassOpacity: 1) }
-        return GlassLook(fill: 0, glassOpacity: 1 - (t - d) / (1 - d) * 0.85)
+        let base: Glass
+        let alpha: Double
+        if t <= d {
+            base = .regular
+            alpha = (d - t) / d * 0.85
+        } else {
+            base = .clear
+            alpha = (1 - t) / (1 - d) * 0.45
+        }
+        guard alpha > 0.01 else { return base }
+        return base.tint((dark ? Color.black : Color.white).opacity(dark ? alpha : alpha * 0.9))
     }
 
     // MARK: Iniciar com o sistema
@@ -153,21 +159,9 @@ private struct AppGlass: ViewModifier {
     @Environment(\.colorScheme) private var scheme
 
     func body(content: Content) -> some View {
-        let look = AppSettings.shared.glassLook
         let dark = scheme == .dark
         content
-            // Camada da cor do fundo por cima do vidro (deixa mais fechado).
-            .background {
-                if look.fill > 0.005 {
-                    shape.fill(Color(white: dark ? 0.11 : 0.96).opacity(look.fill))
-                }
-            }
-            // O vidro numa camada própria, para poder ir sumindo sem apagar o conteúdo.
-            .background {
-                Color.clear
-                    .glassEffect(.regular, in: shape)
-                    .opacity(look.glassOpacity)
-            }
+            .glassEffect(AppSettings.shared.glass(dark: dark), in: shape)
             // Sombra só do lado de fora: por dentro ela apareceria através do vidro.
             .background {
                 if floating {
