@@ -30,7 +30,11 @@ struct VersionNotes: Identifiable, Sendable {
 
 enum ReleaseNotes {
     static let all: [VersionNotes] = [
-        VersionNotes(version: "1.2.0", build: "14", items: [
+        VersionNotes(version: "1.2.0", build: "15", items: [
+            .init(kind: .improved,
+                  pt: "O áudio espacial tem ajustes próprios para cada dispositivo (ligado, apps e rastreamento de cabeça), que trocam sozinhos com a saída do Mac, e um menu para ajustar outros fones, como no equalizador.",
+                  en: "Spatial audio has its own settings for each device (on/off, apps and head tracking), which switch automatically with the Mac's output, and a menu to adjust other headphones, like the equalizer.",
+                  es: "El audio espacial tiene ajustes propios para cada dispositivo (activado, apps y seguimiento de la cabeza), que cambian solos con la salida del Mac, y un menú para ajustar otros auriculares, como en el ecualizador."),
             .init(kind: .new,
                   pt: "Aba Áudio Espacial: áudio espacial em qualquer app, não só nos compatíveis. Marque os apps (Spotify, navegadores, Discord…) e o som deles passa pelo áudio espacial da Apple antes de chegar ao fone.",
                   en: "Spatial Audio tab: spatial audio in any app, not just compatible ones. Check the apps (Spotify, browsers, Discord…) and their sound goes through Apple's spatial audio before reaching your headphones.",
