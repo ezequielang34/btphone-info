@@ -30,7 +30,7 @@ struct VersionNotes: Identifiable, Sendable {
 
 enum ReleaseNotes {
     static let all: [VersionNotes] = [
-        VersionNotes(version: "1.1", build: "6", items: [
+        VersionNotes(version: "1.1", build: "7", items: [
             .init(kind: .improved,
                   pt: "O equalizador adiciona metade da latência de antes: cerca de 11 ms no Bluetooth, contra 23 ms.",
                   en: "The equalizer adds half the latency it used to: about 11 ms on Bluetooth, down from 23 ms.",
