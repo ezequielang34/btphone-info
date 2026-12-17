@@ -65,10 +65,13 @@ struct FoneGlassApp: App {
             let store = store, popup = popup, mediaPopup = mediaPopup, volumePopup = volumePopup
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(3))
-                if let air = store.devices.first(where: { $0.name.contains("AirPods") && $0.isConnected }) { store.selectedID = air.id }
+                if let air = store.devices.first(where: { $0.name.contains("HD-II") && $0.isConnected }) { store.selectedID = air.id }
                 switch shot {
                 case "equalizer": AppSettings.shared.mainTab = .equalizer
-                case "spatial": AppSettings.shared.mainTab = .spatial
+                case "spatial":
+                    AppSettings.shared.mainTab = .spatial
+                    // A seleção da barra lateral pode mudar logo depois e voltar para Fones.
+                    Task { @MainActor in try? await Task.sleep(for: .seconds(3)); AppSettings.shared.mainTab = .spatial }
                 case "panel": MenuBarController.shared?.open()
                 case "media":
                     mediaPopup.show(.init(bundle: "com.spotify.client", title: "Teste", artist: "Artista", album: "Álbum",
@@ -170,6 +173,35 @@ struct FoneGlassApp: App {
                 sp.enabled = false
                 sp.chosenApps = wasApps; sp.headTracking = wasHT; sp.enabled = wasOn
                 try? log.write(toFile: NSHomeDirectory() + "/Library/Caches/btphone-sign-test.txt", atomically: true, encoding: .utf8)
+                NSApp.terminate(nil)
+            }
+        }
+        if CommandLine.arguments.contains("--test-perdevice") {
+            // Diagnóstico: edita outro dispositivo e confere que a saída atual não muda.
+            Task { @MainActor in
+                let sp = SpatialAudio.shared
+                try? await Task.sleep(for: .seconds(2))
+                var log = "saída=\(sp.outputKey ?? "-") editando=\(sp.editingKey) ligado=\(sp.enabled) apps=\(sp.chosenApps.sorted()) status=\(sp.status)\n"
+                log += "salvos=\(sp.devices.mapValues { "\($0.enabled) \($0.apps) ht=\($0.headTracking)" })\n"
+                guard let other = sp.outputs.first(where: { $0.key != sp.outputKey && $0.name.contains("HD-II") }) else {
+                    try? (log + "sem outro dispositivo").write(toFile: NSHomeDirectory() + "/Library/Caches/btphone-perdevice.txt", atomically: true, encoding: .utf8)
+                    NSApp.terminate(nil); return
+                }
+                let before = sp.status
+                sp.edit(other.key)
+                log += "editando outro: \(sp.editingName) ligado=\(sp.enabled) apps=\(sp.chosenApps.sorted()) isOutput=\(sp.isEditingOutput)\n"
+                sp.enabled = true
+                sp.chosenApps = ["com.spotify.client"]
+                sp.headTracking = false
+                try? await Task.sleep(for: .seconds(1.5))
+                log += "depois de ligar no outro: status \(before) -> \(sp.status)\n"
+                sp.editOutput()
+                log += "de volta à saída: \(sp.editingName) ligado=\(sp.enabled) apps=\(sp.chosenApps.sorted()) ht=\(sp.headTracking)\n"
+                sp.edit(other.key)
+                log += "outro guardado: ligado=\(sp.enabled) apps=\(sp.chosenApps.sorted()) ht=\(sp.headTracking)\n"
+                sp.forget(other.key)
+                log += "depois de esquecer: editando=\(sp.editingName) salvos=\(sp.devices.keys.count)\n"
+                try? log.write(toFile: NSHomeDirectory() + "/Library/Caches/btphone-perdevice.txt", atomically: true, encoding: .utf8)
                 NSApp.terminate(nil)
             }
         }

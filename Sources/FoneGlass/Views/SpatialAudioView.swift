@@ -34,6 +34,8 @@ private struct SpatialStatusCard: View {
     var body: some View {
         @Bindable var spatial = SpatialAudio.shared
         GlassCard(title: L("Áudio espacial"), symbol: "rotate.3d", tint: .cyan) {
+            SpatialDevicePicker()
+            Divider()
             HStack(alignment: .top, spacing: 14) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(L("Som em volta de você, em qualquer app"))
@@ -51,8 +53,13 @@ private struct SpatialStatusCard: View {
             }
             Divider()
             HStack(spacing: 8) {
-                Image(systemName: statusSymbol).foregroundStyle(statusColor)
-                Text(statusText).font(.callout)
+                if spatial.isEditingOutput {
+                    Image(systemName: statusSymbol).foregroundStyle(statusColor)
+                    Text(statusText).font(.callout)
+                } else {
+                    Image(systemName: "info.circle").foregroundStyle(.secondary)
+                    Text(L("Estes ajustes valem quando %@ for a saída de som do Mac.", spatial.editingName)).font(.callout)
+                }
                 Spacer()
                 if spatial.status == .denied {
                     Button(L("Abrir Ajustes do Sistema")) {
@@ -94,6 +101,64 @@ private struct SpatialStatusCard: View {
         case .running: .green
         case .failed, .denied: .orange
         default: .secondary
+        }
+    }
+}
+
+/// Escolhe de qual dispositivo são os ajustes na tela. Acompanha a saída do Mac sozinho.
+private struct SpatialDevicePicker: View {
+    var body: some View {
+        let spatial = SpatialAudio.shared
+        HStack(spacing: 10) {
+            Text(L("Dispositivo")).font(.callout.weight(.medium))
+            Menu {
+                Section(L("Conectados")) {
+                    ForEach(spatial.outputs) { output in
+                        Button {
+                            spatial.edit(output.key)
+                        } label: {
+                            Label(output.key == spatial.outputKey ? L("%@ (saída atual)", output.name) : output.name,
+                                  systemImage: output.symbol)
+                        }
+                    }
+                }
+                if !spatial.savedDisconnected.isEmpty {
+                    Section(L("Desconectados")) {
+                        ForEach(spatial.savedDisconnected, id: \.key) { item in
+                            Button {
+                                spatial.edit(item.key)
+                            } label: {
+                                Label(item.device.name, systemImage: item.device.symbol)
+                            }
+                        }
+                    }
+                }
+            } label: {
+                Label(spatial.editingName, systemImage: spatial.editingSymbol)
+                    .frame(minWidth: 180, alignment: .leading)
+            }
+            .menuStyle(.button)
+            .buttonStyle(.glass)
+            .fixedSize()
+            .help(L("Cada dispositivo tem o seu áudio espacial, com os seus apps. Escolha qual ajustar."))
+            if spatial.isEditingOutput {
+                Label(L("Saída atual"), systemImage: "speaker.wave.2.fill")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.green)
+            } else {
+                if spatial.outputKey != nil {
+                    Button(L("Voltar à saída atual")) { spatial.editOutput() }
+                        .buttonStyle(.glass)
+                        .controlSize(.small)
+                }
+                if !spatial.outputs.contains(where: { $0.key == spatial.editingKey }) {
+                    Button(L("Esquecer")) { spatial.forget(spatial.editingKey) }
+                        .buttonStyle(.glass)
+                        .controlSize(.small)
+                        .help(L("Apaga os ajustes guardados deste dispositivo"))
+                }
+            }
+            Spacer()
         }
     }
 }

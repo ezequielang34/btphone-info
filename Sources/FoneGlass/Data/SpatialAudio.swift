@@ -37,31 +37,133 @@ final class SpatialAudio {
 
     private(set) var status: Status = .off
 
-    var enabled: Bool = UserDefaults.standard.bool(forKey: "spatialEnabled") {
+    /// Ajustes de um dispositivo. Cada saída (fone, alto-falante, monitor) tem os seus,
+    /// guardados pelo nome e tipo de conexão (a mesma chave do equalizador), nunca pelo
+    /// endereço Bluetooth. Ao trocar a saída do Mac, valem os ajustes do novo dispositivo.
+    struct DeviceSpatial: Codable, Equatable {
+        var name: String
+        var symbol: String
+        var enabled = false
+        var apps: [String] = []
+        var headTracking = true
+    }
+
+    /// Ajustes salvos de cada dispositivo.
+    private(set) var devices: [String: DeviceSpatial] = [:]
+    /// Saída atual do Mac (onde o áudio espacial é aplicado).
+    private(set) var outputKey: String?
+    /// Dispositivo cujos ajustes estão na tela.
+    private(set) var editingKey: String = "none"
+    /// Saídas conectadas agora.
+    private(set) var outputs: [AudioSystem.OutputDevice] = []
+    @ObservationIgnored private var loading = false
+
+    // Os três ajustes abaixo são os do dispositivo na tela. Quando ele é a saída atual,
+    // mudar um deles liga, desliga ou remonta o áudio espacial na hora.
+
+    var enabled: Bool = false {
         didSet {
-            guard enabled != oldValue else { return }
-            UserDefaults.standard.set(enabled, forKey: "spatialEnabled")
-            enabled ? start() : stop()
+            guard enabled != oldValue, !loading else { return }
+            persistEditing()
+            if isEditingOutput { enabled ? start() : stop() }
         }
     }
 
     /// Apps escolhidos (identificadores de bundle).
-    var chosenApps: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "spatialApps") ?? []) {
+    var chosenApps: Set<String> = [] {
         didSet {
-            guard chosenApps != oldValue else { return }
-            UserDefaults.standard.set(Array(chosenApps).sorted(), forKey: "spatialApps")
-            scheduleRebuild()
+            guard chosenApps != oldValue, !loading else { return }
+            persistEditing()
+            refreshApps()
+            if isEditingOutput { scheduleRebuild() }
         }
     }
 
     /// Rastrear a cabeça: o som fica preso ao lugar enquanto a cabeça vira.
     /// Desligado, o som acompanha a cabeça ("fixo").
-    var headTracking: Bool = UserDefaults.standard.object(forKey: "spatialHeadTracking") as? Bool ?? true {
+    var headTracking: Bool = true {
         didSet {
-            guard headTracking != oldValue else { return }
-            UserDefaults.standard.set(headTracking, forKey: "spatialHeadTracking")
-            applyHeadTracking()
+            guard headTracking != oldValue, !loading else { return }
+            persistEditing()
+            if isEditingOutput { applyHeadTracking() }
         }
+    }
+
+    /// Ajustes da saída atual, os que o motor usa.
+    private var active: DeviceSpatial? { outputKey.flatMap { devices[$0] } }
+    private var activeEnabled: Bool { active?.enabled ?? false }
+    private var activeApps: Set<String> { Set(active?.apps ?? []) }
+    private var activeHeadTracking: Bool { active?.headTracking ?? true }
+
+    var isEditingOutput: Bool { editingKey == outputKey }
+    var editingName: String {
+        outputs.first { $0.key == editingKey }?.name ?? devices[editingKey]?.name ?? L("Nenhuma saída")
+    }
+    var editingSymbol: String {
+        outputs.first { $0.key == editingKey }?.symbol ?? devices[editingKey]?.symbol ?? "speaker.wave.2"
+    }
+    /// Dispositivos com ajustes salvos que não estão conectados agora.
+    var savedDisconnected: [(key: String, device: DeviceSpatial)] {
+        devices.filter { key, _ in !outputs.contains { $0.key == key } }
+            .map { (key: $0.key, device: $0.value) }
+            .sorted { $0.device.name.localizedStandardCompare($1.device.name) == .orderedAscending }
+    }
+
+    /// Mostra (e passa a editar) os ajustes de outro dispositivo.
+    func edit(_ key: String) {
+        guard key != editingKey else { return }
+        editingKey = key
+        load(key)
+    }
+
+    func editOutput() { if let outputKey { edit(outputKey) } }
+
+    /// Esquece os ajustes de um dispositivo desconectado.
+    func forget(_ key: String) {
+        devices[key] = nil
+        persistDevices()
+        if key == editingKey { editingKey = outputKey ?? "none"; load(editingKey) }
+    }
+
+    private func load(_ key: String) {
+        let state = devices[key]
+        loading = true
+        enabled = state?.enabled ?? false
+        chosenApps = Set(state?.apps ?? [])
+        headTracking = state?.headTracking ?? true
+        loading = false
+        refreshApps()
+    }
+
+    private func persistEditing() {
+        guard editingKey != "none" else { return }
+        let info = outputs.first { $0.key == editingKey }
+        let state = DeviceSpatial(name: info?.name ?? devices[editingKey]?.name ?? editingKey,
+                                  symbol: info?.symbol ?? devices[editingKey]?.symbol ?? "speaker.wave.2",
+                                  enabled: enabled, apps: Array(chosenApps).sorted(), headTracking: headTracking)
+        guard devices[editingKey] != state else { return }
+        devices[editingKey] = state
+        persistDevices()
+    }
+
+    private func persistDevices() {
+        if let data = try? JSONEncoder().encode(devices) { UserDefaults.standard.set(data, forKey: "spatialByDevice") }
+    }
+
+    /// A saída do Mac mudou: a tela passa para o novo dispositivo e o áudio espacial liga,
+    /// desliga ou remonta conforme os ajustes dele.
+    private func outputChanged() {
+        outputs = AudioSystem.outputDevices()
+        let newKey = AudioSystem.currentOutputDevice()?.key
+        guard newKey != outputKey else { return }
+        outputKey = newKey
+        if let newKey { edit(newKey) }
+        if activeEnabled {
+            if procID == nil, status == .off || status == .waiting { start() } else { scheduleRebuild() }
+        } else if status != .off {
+            stop()
+        }
+        applyHeadTracking()
     }
 
     /// Apps com som agora e os escolhidos, para a lista da aba.
@@ -91,10 +193,29 @@ final class SpatialAudio {
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.teardown() }
         }
-        refreshApps()
+        let defaults = UserDefaults.standard
+        devices = defaults.data(forKey: "spatialByDevice")
+            .flatMap { try? JSONDecoder().decode([String: DeviceSpatial].self, from: $0) } ?? [:]
+        outputs = AudioSystem.outputDevices()
+        let output = AudioSystem.currentOutputDevice()
+        outputKey = output?.key
+        // Da versão com um ajuste só para o Mac inteiro: passa para a saída atual.
+        if defaults.object(forKey: "spatialEnabled") != nil || defaults.object(forKey: "spatialApps") != nil {
+            if let output, devices[output.key] == nil {
+                devices[output.key] = DeviceSpatial(name: output.name, symbol: output.symbol,
+                                                    enabled: defaults.bool(forKey: "spatialEnabled"),
+                                                    apps: defaults.stringArray(forKey: "spatialApps") ?? [],
+                                                    headTracking: defaults.object(forKey: "spatialHeadTracking") as? Bool ?? true)
+                persistDevices()
+            }
+            for k in ["spatialEnabled", "spatialApps", "spatialHeadTracking"] { defaults.removeObject(forKey: k) }
+        }
+        editingKey = output?.key ?? "none"
+        load(editingKey)
+        installListeners()
         // Depois da abertura: o equalizador pode estar sendo criado agora e é consultado na montagem.
         Task { @MainActor [weak self] in
-            guard let self, self.enabled else { return }
+            guard let self, self.activeEnabled else { return }
             self.start()
         }
     }
@@ -116,7 +237,7 @@ final class SpatialAudio {
             status = .requestingPermission
             AudioCapturePermission.request { granted in
                 Task { @MainActor [weak self] in
-                    guard let self, self.enabled else { return }
+                    guard let self, self.activeEnabled else { return }
                     if granted { self.build() } else { self.status = .denied }
                 }
             }
@@ -144,8 +265,8 @@ final class SpatialAudio {
     // MARK: Montagem
 
     private func build() {
-        guard enabled else { return }
-        let targets = Self.processes(for: chosenApps)
+        guard activeEnabled else { return }
+        let targets = Self.processes(for: activeApps)
         dlog("spatial build targets=\(targets) last=\(lastTargets)")
         let running = procID != nil && aggregateID != kAudioObjectUnknown && tapID != kAudioObjectUnknown
         let output = CA.defaultOutputDevice()
@@ -296,7 +417,7 @@ final class SpatialAudio {
     @ObservationIgnored private var motionActive = false
 
     private func applyHeadTracking() {
-        let want = headTracking && render.unit != nil
+        let want = activeHeadTracking && render.unit != nil
         if want, !motionActive {
             motionActive = true
             let render = self.render
@@ -336,7 +457,18 @@ final class SpatialAudio {
         AudioObjectAddPropertyListenerBlock(system, &output, .main) { [weak self] _, _ in
             MainActor.assumeIsolated {
                 dlog("default output changed")
+                self?.outputChanged()
                 self?.scheduleRebuild()
+            }
+        }
+        // Fones que conectam ou desconectam: atualiza a lista de dispositivos da aba.
+        var devicesAddress = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDevices,
+                                                        mScope: kAudioObjectPropertyScopeGlobal,
+                                                        mElement: kAudioObjectPropertyElementMain)
+        AudioObjectAddPropertyListenerBlock(system, &devicesAddress, .main) { [weak self] _, _ in
+            MainActor.assumeIsolated {
+                self?.outputs = AudioSystem.outputDevices()
+                self?.outputChanged()
             }
         }
         // Um app abriu ou fechou o som (um processo de áudio novo): inclui ou tira da captura.
@@ -353,11 +485,11 @@ final class SpatialAudio {
     }
 
     private func scheduleRebuild() {
-        guard enabled, status != .denied else { return }
+        guard activeEnabled, status != .denied else { return }
         rebuildTask?.cancel()
         rebuildTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(500))
-            guard let self, !Task.isCancelled, self.enabled else { return }
+            guard let self, !Task.isCancelled, self.activeEnabled else { return }
             self.build()
         }
     }

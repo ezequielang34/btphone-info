@@ -496,4 +496,6 @@ private let translations: [String: (String, String)] = [
     "%@° à direita": ("%@° right", "%@° a la derecha"),
     "(%@ ms com EQ · %@ ms com áudio espacial)": ("(%@ ms with EQ · %@ ms with Spatial Audio)", "(%@ ms con EQ · %@ ms con audio espacial)"),
     "(%@ ms com áudio espacial)": ("(%@ ms with Spatial Audio)", "(%@ ms con audio espacial)"),
+    "Estes ajustes valem quando %@ for a saída de som do Mac.": ("These settings apply when %@ is the Mac's sound output.", "Estos ajustes se aplican cuando %@ sea la salida de sonido del Mac."),
+    "Cada dispositivo tem o seu áudio espacial, com os seus apps. Escolha qual ajustar.": ("Each device has its own spatial audio, with its own apps. Choose which one to adjust.", "Cada dispositivo tiene su propio audio espacial, con sus apps. Elige cuál ajustar."),
 ]
