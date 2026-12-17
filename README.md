@@ -4,7 +4,7 @@
 
 A native app for macOS 26+ (SwiftUI + Liquid Glass) that shows the information macOS hides about your Bluetooth headphones and lets you control them.
 
-**[⬇︎ Download the latest version](https://github.com/ezequielang34/btphone-info/releases/latest)** · macOS 26+ · Apple Silicon and Intel
+**[⬇︎ Download the latest version](https://github.com/ezequielang34/btphone-info/releases/latest)** · [🌐 Website](https://ezequielang34.github.io/btphone-info/) · macOS 26+ · Apple Silicon and Intel
 
 <p align="center">
   <img src="docs/screenshots/main-en.png" width="820" alt="BTPhone Info main window">
