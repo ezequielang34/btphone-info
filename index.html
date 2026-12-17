@@ -156,8 +156,22 @@ footer a{color:var(--soft)}
   .grid,.steps{grid-template-columns:minmax(0,1fr)}
   nav{border-radius:26px}
   nav .btn{display:none}
-  .cta .btn{flex:1 1 100%}}
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+  .cta .btn{flex:1 1 100%}
+  .gal figure{flex-basis:100%}}
+/* prints crescem bem sob o mouse, para ver melhor; crescem para dentro da página, sem sair pela borda */
+.stage .win,.stage .float,.shot,.gal img{transition:transform .4s cubic-bezier(.2,.8,.2,1),box-shadow .4s}
+.stage .win{transform-origin:85% 50%}.stage .float{transform-origin:100% 100%}
+.split .shot{transform-origin:0 50%}.split.rev .shot{transform-origin:100% 50%}
+.gal{padding-block:120px;margin-block:-114px -98px}
+.gal figure div{overflow:visible}
+@media(hover:hover){
+  .stage .win:hover{transform:scale(1.6);position:relative;z-index:4}
+  .stage .float:hover{transform:scale(2.3);z-index:5}
+  .shot:hover{transform:scale(1.5);position:relative;z-index:4;box-shadow:0 40px 90px -20px var(--shadow)}
+  .gal figure:hover{position:relative;z-index:2}
+  .gal figure:hover img{transform:scale(var(--z,1.5))}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}
+  .stage .win,.stage .float,.shot,.gal img{transition:none}}
 </style>
 </head>
 <body>
@@ -545,6 +559,21 @@ const step = d => {
   const f = gal.querySelector("figure");
   gal.scrollBy({left: d * (f ? f.offsetWidth + 18 : 300), behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
 };
+// o print ampliado cresce para o lado onde há espaço, sem passar da borda da galeria
+let zoomFig = null;   // mede só ao entrar no cartão, antes de a imagem crescer
+gal.addEventListener("mouseleave", () => zoomFig = null);
+gal.addEventListener("mouseover", e => {
+  const fig = e.target.closest("figure"); if (!fig || fig === zoomFig) return;
+  zoomFig = fig;
+  const img = fig.querySelector("img"); if (!img) return;
+  const pad = 8, g = gal.getBoundingClientRect(), r = img.getBoundingClientRect();
+  const zoom = Math.max(1, Math.min(1.5, (g.width - 2 * pad) / r.width));   // em tela estreita, cresce só o que cabe
+  img.style.setProperty("--z", zoom);
+  const grow = r.width * (zoom - 1), left = r.left - g.left, right = g.right - r.right;
+  let f = 0.5;
+  if (grow > 0) f = Math.min(Math.max(f, 1 - (right - pad) / grow), (left - pad) / grow);
+  img.style.transformOrigin = `${Math.min(Math.max(f, 0), 1) * 100}% 50%`;
+});
 document.getElementById("prev").addEventListener("click", () => step(-1));
 document.getElementById("next").addEventListener("click", () => step(1));
 gal.addEventListener("keydown", e => {
