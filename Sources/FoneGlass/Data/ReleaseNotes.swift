@@ -30,7 +30,11 @@ struct VersionNotes: Identifiable, Sendable {
 
 enum ReleaseNotes {
     static let all: [VersionNotes] = [
-        VersionNotes(version: "1.1.1", build: "12", items: [
+        VersionNotes(version: "1.1.1", build: "13", items: [
+            .init(kind: .fixed,
+                  pt: "O pop-up de música não aparece mais quando algo para de tocar no navegador ou a aba é fechada.",
+                  en: "The music pop-up no longer appears when something stops playing in the browser or the tab is closed.",
+                  es: "La ventana de música ya no aparece cuando algo deja de sonar en el navegador o se cierra la pestaña."),
             .init(kind: .fixed,
                   pt: "A sombra dos pop-ups não é mais cortada em cima numa linha reta.",
                   en: "The pop-up shadow is no longer cut off in a straight line at the top.",
