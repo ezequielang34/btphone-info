@@ -14,6 +14,10 @@ App nativo para macOS 26+ (SwiftUI + Liquid Glass) que mostra informações que 
   <img src="docs/screenshots/equalizer-pt.png" width="820" alt="Aba Equalizador">
 </p>
 
+<p align="center">
+  <img src="docs/screenshots/spatial-pt.png" width="820" alt="Aba Áudio espacial">
+</p>
+
 <table align="center">
   <tr>
     <td align="center"><img src="docs/screenshots/panel-pt.png" width="330"><br><sub>Painel da barra de menus</sub></td>
@@ -44,6 +48,7 @@ App nativo para macOS 26+ (SwiftUI + Liquid Glass) que mostra informações que 
 | Ruído | Cancelamento / Transparência / Adaptativo (e Desligado, se ativado nos ajustes dos AirPods) | Menu de Som da Central de Controle, via Acessibilidade; modo atual lido do log do `bluetoothd` |
 | Técnico | Firmware, IDs de fabricante e produto, números de série, perfis, chip e firmware do Bluetooth do Mac | `system_profiler` |
 | Equalizador | Equalizador paramétrico de 30 bandas (1/3 de oitava, de 25 Hz a 20 kHz; pico, prateleira de graves e de agudos; frequência, ganho e Q por banda) para todo o som do Mac, com ajustes separados para cada dispositivo de saída (trocam sozinhos com a saída do Mac), curva arrastável, 11 pré-definições, pré-amplificação, perfis salvos e importação de arquivos ParametricEQ do [AutoEq](https://autoeq.app) | *Process tap* do Core Audio (macOS 14.2+) |
+| Áudio espacial | Áudio espacial em qualquer app que você escolher (Spotify, navegadores, Discord…), não só nos que o macOS suporta. Rastreamento de cabeça opcional pelos AirPods, com a cabeça mostrada ao vivo (virar, inclinar, tombar); centraliza ao abrir o app e quando a cabeça fica parada por 5 segundos. O equalizador continua valendo, e o atraso do áudio espacial entra na latência de saída | *Process tap* do Core Audio + `AUSpatialMixer` da Apple, CoreMotion (`CMHeadphoneMotionManager`) |
 | Fones com fio | Fones no P2 ou no USB aparecem junto com os Bluetooth, com amostragem, formato, latência, microfone, volume, balanço e o pop-up de conexão, além da escolha de taxa de amostragem e de bits; o que é só do Bluetooth (bateria, codec, sinal) não aparece | CoreAudio (tipo de transporte e de terminal) |
 | Atualizações | Consulta as releases do projeto no GitHub ao abrir e a cada 6 horas; quando há versão nova, oferece baixar agora ou depois e instala sozinho, depois de conferir o SHA-256 e a assinatura do arquivo | API de Releases do GitHub |
 
@@ -56,7 +61,8 @@ Também tem um ícone na barra de menus, do tamanho dos ícones do sistema, que 
 3. O app não é autenticado pela Apple (isso exige uma conta paga de desenvolvedor), então o macOS bloqueia na primeira vez. Abra uma vez, vá em **Ajustes do Sistema › Privacidade e Segurança** e clique em **Abrir Mesmo Assim**.
 4. Quando o app pedir acesso ao Bluetooth, clique em **Permitir**.
 5. Para trocar o modo de ruído dos AirPods, ative o BTPhone Info em **Ajustes do Sistema › Privacidade e Segurança › Acessibilidade**. O resto funciona sem isso.
-6. Na primeira vez que você ligar o equalizador, o macOS pede a permissão de **Gravação de Áudio do Sistema**. Sem ela, o resto funciona normalmente.
+6. Na primeira vez que você ligar o equalizador ou o áudio espacial, o macOS pede a permissão de **Gravação de Áudio do Sistema**. Sem ela, o resto funciona normalmente.
+7. Para ver o rastreamento de cabeça, permita **Movimento e Condicionamento** quando for pedido (AirPods Pro, AirPods 3ª geração ou mais novos, AirPods Max).
 
 Precisa do macOS 26 ou mais novo, em Apple Silicon ou Intel.
 
@@ -71,7 +77,8 @@ defaults delete app.foneglass.FoneGlass
 ## Privacidade
 
 - Nenhum dado seu sai do Mac. O único acesso à rede é a busca por atualizações, que lê a release mais nova do projeto em `api.github.com` (e, se você mandar instalar, baixa o zip dela do GitHub); dá para desligar em **Ajustes › Atualizações**. Os únicos links que ele abre, no seu navegador, são os botões de PayPal e GitHub da aba Sobre e o botão do autoeq.app na aba Equalizador.
-- O equalizador só passa o som do Mac pelos filtros, na memória, e devolve direto para a saída atual; nada é gravado nem salvo. Os ajustes de cada dispositivo são guardados pelo nome e tipo de conexão, nunca pelo endereço Bluetooth.
+- O equalizador e o áudio espacial só passam o som pelos filtros, na memória, e devolvem direto para a saída atual; nada é gravado nem salvo. O movimento da cabeça vindo dos AirPods só é usado na tela e no som, nunca salvo.
+- Os ajustes do equalizador de cada dispositivo são guardados pelo nome e tipo de conexão, nunca pelo endereço Bluetooth.
 - Endereços Bluetooth e números de série só aparecem na tela e nunca são gravados em disco.
 - O app salva só os ajustes e o último modo de ruído visto para cada **modelo** de fone (por exemplo, AirPods Pro), não para cada aparelho.
 
@@ -107,6 +114,7 @@ open "build/BTPhone Info.app" --args --test-popup AirPods  # mostra o aviso de c
 
 ## Mudanças
 
+- **1.2.0:** nova aba Áudio espacial: áudio espacial em qualquer app, com rastreamento de cabeça opcional pelos AirPods mostrado ao vivo, centralização automática e o atraso somado à latência de saída; corrigido o app fechando ao abrir, ao registrar os avisos de Bluetooth.
 - **1.1.1 (build 13):** o pop-up de música não aparece mais quando o navegador para de tocar ou a aba fecha. **Build 12:** a sombra dos pop-ups não é mais cortada em cima. **Build 11:** fundo branco chapado (#F6F6F6) no tema claro. **Build 10:** Liquid Glass de verdade em todo o app, com uma só transparência para janela, painel e pop-ups; painel da barra de menus refeito, com lista de saídas que atualiza sozinha e conecta fones pareados; ícone da barra de menus nítido e seguindo a saída de som; sombras dos pop-ups e do painel corrigidas; builds novos da mesma versão chegam como atualização; o atraso do equalizador é medido a cada ciclo de áudio.
 - **1.1 (build 5):** fones com fio (P2 e USB), escolha de taxa de amostragem e formato, equalizador paramétrico de 30 bandas por dispositivo com importação do AutoEq, versão do Bluetooth do fone no card de Áudio, bateria mais estável e atualização automática (Ajustes › Atualizações). A versão 1.0 não tem o atualizador, então instale a 1.1 manualmente uma vez.
 - **1.0 (build 4):** fechar a janela mantém o app na barra de menus, fora do Dock.

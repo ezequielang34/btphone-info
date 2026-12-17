@@ -30,6 +30,24 @@ struct VersionNotes: Identifiable, Sendable {
 
 enum ReleaseNotes {
     static let all: [VersionNotes] = [
+        VersionNotes(version: "1.2.0", build: "14", items: [
+            .init(kind: .new,
+                  pt: "Aba Áudio Espacial: áudio espacial em qualquer app, não só nos compatíveis. Marque os apps (Spotify, navegadores, Discord…) e o som deles passa pelo áudio espacial da Apple antes de chegar ao fone.",
+                  en: "Spatial Audio tab: spatial audio in any app, not just compatible ones. Check the apps (Spotify, browsers, Discord…) and their sound goes through Apple's spatial audio before reaching your headphones.",
+                  es: "Pestaña Audio espacial: audio espacial en cualquier app, no solo en las compatibles. Marca las apps (Spotify, navegadores, Discord…) y su sonido pasa por el audio espacial de Apple antes de llegar a los auriculares."),
+            .init(kind: .new,
+                  pt: "Rastreamento de cabeça pelos AirPods, que pode ser ligado ou desligado, com a cabeça mostrada ao vivo (virar, inclinar, tombar). Centraliza sozinho ao abrir o app e quando a cabeça fica parada 5 segundos.",
+                  en: "Head tracking with AirPods, which can be turned on or off, with your head shown live (turn, tilt, lean). It recenters by itself when the app opens and when your head stays still for 5 seconds.",
+                  es: "Seguimiento de la cabeza con los AirPods, que se puede activar o desactivar, con la cabeza mostrada en vivo (girar, inclinar, ladear). Se centra solo al abrir la app y cuando la cabeza se queda quieta 5 segundos."),
+            .init(kind: .improved,
+                  pt: "A latência de saída do fone soma também o atraso do áudio espacial, medido enquanto toca.",
+                  en: "The headphones' output latency also adds the spatial audio delay, measured while playing.",
+                  es: "La latencia de salida de los auriculares también suma el retardo del audio espacial, medido mientras suena."),
+            .init(kind: .fixed,
+                  pt: "O app às vezes fechava sozinho ao abrir, ao registrar os avisos de Bluetooth.",
+                  en: "The app sometimes quit by itself on launch while registering Bluetooth notifications.",
+                  es: "La app a veces se cerraba sola al abrirse, al registrar los avisos de Bluetooth."),
+        ]),
         VersionNotes(version: "1.1.1", build: "13", items: [
             .init(kind: .fixed,
                   pt: "O pop-up de música não aparece mais quando algo para de tocar no navegador ou a aba é fechada.",

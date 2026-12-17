@@ -14,6 +14,10 @@ A native app for macOS 26+ (SwiftUI + Liquid Glass) that shows the information m
   <img src="docs/screenshots/equalizer-en.png" width="820" alt="Equalizer tab">
 </p>
 
+<p align="center">
+  <img src="docs/screenshots/spatial-en.png" width="820" alt="Spatial Audio tab">
+</p>
+
 <table align="center">
   <tr>
     <td align="center"><img src="docs/screenshots/panel-en.png" width="330"><br><sub>Menu bar panel</sub></td>
@@ -44,6 +48,7 @@ A native app for macOS 26+ (SwiftUI + Liquid Glass) that shows the information m
 | Noise control | Noise Cancellation / Transparency / Adaptive (and Off, if enabled in the AirPods settings) | Control Center Sound menu, through Accessibility; current mode read from the `bluetoothd` log |
 | Technical | Firmware, vendor and product IDs, serial numbers, profiles, the Mac's Bluetooth chip and firmware | `system_profiler` |
 | Equalizer | 30-band parametric EQ (1/3 octave, 25 Hz to 20 kHz; peak, low shelf, high shelf; frequency, gain and Q per band) for all Mac audio, with separate settings for each output device (they switch automatically with the Mac's output), a draggable response curve, 11 presets, preamp, saved profiles and import of [AutoEq](https://autoeq.app) ParametricEQ files | Core Audio process tap (macOS 14.2+) |
+| Spatial Audio | Spatial audio in any app you choose (Spotify, browsers, Discord…), not only the ones macOS supports. Optional head tracking with AirPods, with your head shown live (turn, tilt, lean); it recenters when the app opens and after your head stays still for 5 seconds. The equalizer still applies, and the spatial audio delay is added to the output latency | Core Audio process tap + Apple's `AUSpatialMixer`, CoreMotion (`CMHeadphoneMotionManager`) |
 | Wired headphones | Headphones on the 3.5 mm jack or USB appear alongside the Bluetooth ones, with sample rate, format, latency, microphone, volume, balance and the connect/disconnect pop-up, plus a sample-rate and bit-depth picker; Bluetooth-only details (battery, codec, signal) are hidden | CoreAudio (transport and terminal type) |
 | Updates | Checks the project's GitHub releases when the app opens and every 6 hours; when there's a new version it offers to download it now or later, and installs it by itself after checking the file's SHA-256 and signature | GitHub Releases API |
 
@@ -56,7 +61,8 @@ There is also a menu bar icon, the same size as the system icons, that changes w
 3. The app is not notarized by Apple (that needs a paid developer account), so macOS blocks it the first time. Open it once, then go to **System Settings › Privacy & Security** and click **Open Anyway**.
 4. When the app asks for Bluetooth access, click **Allow**.
 5. To switch AirPods noise modes, turn on BTPhone Info in **System Settings › Privacy & Security › Accessibility**. Everything else works without it.
-6. The first time you turn on the equalizer, macOS asks for **System Audio Recording** permission. Without it everything else still works.
+6. The first time you turn on the equalizer or spatial audio, macOS asks for **System Audio Recording** permission. Without it everything else still works.
+7. To see head tracking, allow **Motion & Fitness** when asked (AirPods Pro, AirPods 3rd generation or newer, AirPods Max).
 
 Requires macOS 26 or later, on Apple Silicon or Intel.
 
@@ -71,7 +77,8 @@ defaults delete app.foneglass.FoneGlass
 ## Privacy
 
 - Nothing about you leaves your Mac. The only network access is the update check, which reads the project's latest release from `api.github.com` (and, if you choose to install, downloads its zip from GitHub); it can be turned off in **Settings › Updates**. The only links it opens, in your browser, are the PayPal and GitHub buttons in the About tab and the autoeq.app button in the Equalizer tab.
-- The equalizer only passes the Mac's audio through its filters in memory and sends it straight back to the current output; nothing is recorded or saved. Each device's settings are stored under its name and connection type, never its Bluetooth address.
+- The equalizer and spatial audio only pass the sound through their filters in memory and send it straight back to the current output; nothing is recorded or saved. Head movement from the AirPods is only used on screen and for the sound, never saved.
+- Each device's equalizer settings are stored under its name and connection type, never its Bluetooth address.
 - Bluetooth addresses and serial numbers are only shown on screen and never saved to disk.
 - The app saves only its settings and the last noise mode seen for each headphone **model** (for example, AirPods Pro), not for each device.
 
@@ -107,6 +114,7 @@ open "build/BTPhone Info.app" --args --test-popup AirPods  # shows the connect a
 
 ## Changes
 
+- **1.2.0:** new Spatial Audio tab: spatial audio in any app, with optional AirPods head tracking shown live, automatic recentering and its delay added to the output latency; fixed a crash on launch while registering Bluetooth notifications.
 - **1.1.1 (build 13):** the music pop-up no longer appears when the browser stops playing or a tab closes. **Build 12:** the pop-up shadow is no longer cut off at the top. **Build 11:** flat white background (#F6F6F6) in the light theme. **Build 10:** real Liquid Glass across the app, with one transparency setting for the window, panel and pop-ups; rebuilt menu bar panel with an output list that updates by itself and connects paired headphones; sharp menu bar icon that follows the sound output; pop-up and panel shadows fixed; new builds of the same version are offered as updates; the equalizer delay is measured on every audio cycle.
 - **1.1 (build 5):** wired headphones (3.5 mm jack and USB), sample rate and format picker, 30-band parametric equalizer per device with AutoEq import, the headphones' Bluetooth version in the Audio card, steadier battery readings, and automatic updates (Settings › Updates). Version 1.0 has no updater, so install 1.1 by hand once.
 - **1.0 (build 4):** closing the window keeps the app in the menu bar, out of the Dock.
