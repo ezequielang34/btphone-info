@@ -30,7 +30,11 @@ struct VersionNotes: Identifiable, Sendable {
 
 enum ReleaseNotes {
     static let all: [VersionNotes] = [
-        VersionNotes(version: "1.1.1", build: "10", items: [
+        VersionNotes(version: "1.1.1", build: "11", items: [
+            .init(kind: .improved,
+                  pt: "No tema claro, o fundo do app é um branco chapado (#F6F6F6), sem degradê.",
+                  en: "In the light theme, the app background is a flat white (#F6F6F6), with no gradient.",
+                  es: "En el tema claro, el fondo de la app es un blanco liso (#F6F6F6), sin degradado."),
             .init(kind: .improved,
                   pt: "Liquid Glass de verdade em todo o app, com refração e brilho nas bordas também no painel e nos pop-ups, e a barra de transparência mudando tudo igual, de quase opaco (0%) a vidro puro (100%).",
                   en: "Real Liquid Glass across the app, with refraction and edge highlights in the panel and pop-ups too, and the transparency slider changing everything the same way, from nearly opaque (0%) to pure glass (100%).",
