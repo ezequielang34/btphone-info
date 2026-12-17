@@ -240,6 +240,8 @@ private struct EQProfileCard: View {
                     .buttonStyle(.glass)
                     .help(L("Abaixa o volume na medida do maior reforço, para não distorcer"))
             }
+
+            EQLatencyRow(engine: eq.engine)
         }
     }
 
@@ -518,5 +520,52 @@ private struct EQBandEditorCard: View {
                     .foregroundStyle(.secondary)
             }
         }
+    }
+}
+
+/// Latência do equalizador: tamanho do buffer de áudio, de 32 a 1024 amostras.
+private struct EQLatencyRow: View {
+    @Bindable var engine: SystemAudioEQ
+
+    private func ms(_ frames: UInt32) -> String {
+        // Ligado: a taxa em uso; desligado: a da saída atual.
+        let rate = engine.appliedBufferFrames != nil ? engine.currentSampleRate
+            : (CA.nominalSampleRate(CA.defaultOutputDevice()) ?? engine.currentSampleRate)
+        return String(format: "%.1f", Double(frames) / rate * 1000)
+            .replacingOccurrences(of: ".", with: AppSettings.shared.language == .enUS ? "." : ",")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 12) {
+                Text(L("Latência"))
+                    .font(.callout)
+                Picker("", selection: $engine.bufferFrames) {
+                    ForEach(SystemAudioEQ.bufferChoices, id: \.self) { frames in
+                        Text(L("%@ amostras (%@ ms)", String(frames), ms(frames))).tag(frames)
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .fixedSize()
+                .help(L("Menos amostras = menos atraso; mais amostras = mais folga contra estalos"))
+                Spacer(minLength: 0)
+            }
+            Text(status)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var status: String {
+        guard let applied = engine.appliedBufferFrames else {
+            return L("Vale quando o equalizador está ligado. Valores baixos podem causar estalos; se ouvir algum, aumente.")
+        }
+        let total = ms(applied * 2)
+        if applied > engine.bufferFrames {
+            return L("Em uso: %@ amostras, o mínimo que esta saída aceita. Atraso do equalizador: cerca de %@ ms.", String(applied), total)
+        }
+        return L("Em uso: %@ amostras. Atraso do equalizador: cerca de %@ ms.", String(applied), total)
     }
 }

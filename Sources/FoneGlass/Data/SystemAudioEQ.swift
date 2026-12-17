@@ -24,6 +24,25 @@ final class SystemAudioEQ {
 
     private(set) var status: Status = .off
 
+    /// Tamanhos de buffer oferecidos na aba Perfil (amostras por ciclo de áudio).
+    static let bufferChoices: [UInt32] = [32, 64, 128, 256, 512, 1024]
+
+    /// Buffer escolhido pelo usuário. Menor = menos atraso; maior = mais folga contra falhas no som.
+    var bufferFrames: UInt32 = {
+        let saved = UInt32(UserDefaults.standard.integer(forKey: "eqBufferFrames"))
+        return SystemAudioEQ.bufferChoices.contains(saved) ? saved : 64
+    }() {
+        didSet {
+            UserDefaults.standard.set(Int(bufferFrames), forKey: "eqBufferFrames")
+            applyBuffer()
+        }
+    }
+
+    /// O que a saída aceitou de fato (o Bluetooth, por exemplo, não desce de 256). nil = desligado.
+    private(set) var appliedBufferFrames: UInt32?
+    /// Taxa da saída em uso, para converter amostras em milissegundos.
+    private(set) var currentSampleRate = 48_000.0
+
     @ObservationIgnored let render = EQRenderState()
     @ObservationIgnored private var tapID = AudioObjectID(kAudioObjectUnknown)
     @ObservationIgnored private var aggregateID = AudioObjectID(kAudioObjectUnknown)
@@ -119,13 +138,11 @@ final class SystemAudioEQ {
         guard err == noErr else { return fail(L("Não foi possível criar a saída do equalizador"), err) }
         aggregateID = newAggregate
         // Latência: o filtro em si não atrasa nada (biquads, amostra a amostra); o atraso
-        // vem do buffer do dispositivo agregado (um ciclo de captura + um de saída).
-        // Usa o menor buffer que a saída aceita, sem descer de 64 quadros (~1,3 ms a 48 kHz),
-        // abaixo disso o ganho é mínimo e o risco de falhas no som cresce.
-        // (Saídas Bluetooth não descem de 256 quadros: o atraso fica em 2 × 256 ≈ 11 ms, antes 2 × 512.)
-        CA.setSmallestBuffer(newAggregate, floor: 64)
-
+        // vem do buffer do dispositivo agregado (um ciclo de captura + um de saída), que o
+        // usuário escolhe na aba Perfil. Saídas Bluetooth não descem de 256 quadros.
         sampleRate = CA.nominalSampleRate(newAggregate) ?? 48_000
+        currentSampleRate = sampleRate
+        applyBuffer()
         render.reset()
         pushCoefficients()
 
@@ -157,6 +174,12 @@ final class SystemAudioEQ {
         #endif
     }
 
+    /// Aplica o buffer escolhido ao dispositivo do equalizador (também com ele tocando).
+    private func applyBuffer() {
+        guard aggregateID != kAudioObjectUnknown else { appliedBufferFrames = nil; return }
+        appliedBufferFrames = CA.setBuffer(aggregateID, frames: bufferFrames)
+    }
+
     private func fail(_ message: String, _ err: OSStatus) {
         teardown()
         status = .failed("\(message) (\(err)).")
@@ -175,6 +198,7 @@ final class SystemAudioEQ {
         procID = nil
         if aggregateID != kAudioObjectUnknown { AudioHardwareDestroyAggregateDevice(aggregateID) }
         aggregateID = AudioObjectID(kAudioObjectUnknown)
+        appliedBufferFrames = nil
         if tapID != kAudioObjectUnknown { AudioHardwareDestroyProcessTap(tapID) }
         tapID = AudioObjectID(kAudioObjectUnknown)
     }
@@ -439,20 +463,25 @@ enum CA {
         return object
     }
 
-    /// Põe o buffer do dispositivo no menor tamanho aceito (respeitando `floor`).
+    /// Pede `frames` quadros por ciclo (limitado à faixa que o dispositivo aceita) e
+    /// devolve o tamanho que ficou valendo.
     @discardableResult
-    static func setSmallestBuffer(_ device: AudioObjectID, floor: UInt32) -> OSStatus {
+    static func setBuffer(_ device: AudioObjectID, frames wanted: UInt32) -> UInt32? {
         var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyBufferFrameSizeRange,
                                                  mScope: kAudioObjectPropertyScopeGlobal,
                                                  mElement: kAudioObjectPropertyElementMain)
         var range = AudioValueRange()
         var size = UInt32(MemoryLayout<AudioValueRange>.size)
-        let e = AudioObjectGetPropertyData(device, &address, 0, nil, &size, &range)
-        guard e == noErr else { return e }
-        var frames = UInt32(max(range.mMinimum, Double(floor)).rounded(.up))
-        frames = min(frames, UInt32(range.mMaximum))
+        var frames = wanted
+        if AudioObjectGetPropertyData(device, &address, 0, nil, &size, &range) == noErr {
+            frames = min(max(frames, UInt32(range.mMinimum.rounded(.up))), UInt32(range.mMaximum))
+        }
         address.mSelector = kAudioDevicePropertyBufferFrameSize
-        return AudioObjectSetPropertyData(device, &address, 0, nil, UInt32(MemoryLayout<UInt32>.size), &frames)
+        AudioObjectSetPropertyData(device, &address, 0, nil, UInt32(MemoryLayout<UInt32>.size), &frames)
+        var actual: UInt32 = 0
+        size = UInt32(MemoryLayout<UInt32>.size)
+        guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &actual) == noErr else { return nil }
+        return actual
     }
 
     static func nominalSampleRate(_ object: AudioObjectID) -> Double? {
