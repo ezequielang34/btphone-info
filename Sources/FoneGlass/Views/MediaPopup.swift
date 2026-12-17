@@ -8,6 +8,8 @@ final class MediaPopupController {
     private var panel: NSPanel?
     private let model = MediaPopupModel()
     private var hideTask: Task<Void, Never>?
+    private var meterTimer: Timer?
+    private var fakePhase = 0.0
 
     init() {
         NowPlayingWatcher.shared.onChange = { [weak self] track, artwork, event in
@@ -46,11 +48,42 @@ final class MediaPopupController {
         }
         withAnimation(.spring(response: 0.45, dampingFraction: 0.75)) { model.visible = true }
 
+        startMeter()
         hideTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(event == .newTrack ? 3.5 : 2.2))
             guard !Task.isCancelled else { return }
             self?.hide()
         }
+    }
+
+    /// Barrinhas: nível real do som (com a permissão de gravação de áudio do sistema)
+    /// ou, sem ela, um movimento simulado. Pausado, ficam baixas e paradas.
+    private func startMeter() {
+        guard meterTimer == nil else { return }
+        let real = AudioLevelMeter.shared.start()
+        meterTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let count = AudioLevelMeter.centers.count
+                if !self.model.playing {
+                    self.model.levels = Array(repeating: 0, count: count)
+                } else if real {
+                    self.model.levels = AudioLevelMeter.shared.levels()
+                } else {
+                    self.fakePhase += 1.0 / 30
+                    self.model.levels = (0..<count).map { i in
+                        let t = self.fakePhase * (2.2 + Double(i) * 0.7) + Double(i) * 1.3
+                        return Float(0.45 + 0.35 * sin(t) * cos(t * 0.37 + Double(i)))
+                    }
+                }
+            }
+        }
+    }
+
+    private func stopMeter() {
+        meterTimer?.invalidate()
+        meterTimer = nil
+        AudioLevelMeter.shared.stop()
     }
 
     func hide() {
@@ -62,7 +95,10 @@ final class MediaPopupController {
             panel.animator().alphaValue = 0
         }, completionHandler: {
             Task { @MainActor in
-                if !self.model.visible { panel.orderOut(nil) }
+                if !self.model.visible {
+                    panel.orderOut(nil)
+                    self.stopMeter()
+                }
             }
         })
     }
@@ -108,6 +144,7 @@ final class MediaPopupModel {
     var playing = true
     var artwork: NSImage?
     var visible = false
+    var levels: [Float] = Array(repeating: 0, count: AudioLevelMeter.centers.count)
 }
 
 private struct MediaPopupView: View {
@@ -156,7 +193,8 @@ private struct MediaPopupView: View {
                         .lineLimit(1)
                 }
             }
-            Spacer(minLength: 0)
+            Spacer(minLength: 8)
+            LevelBars(levels: model.levels, color: stateColor)
         }
         .padding(14)
         .padding(.trailing, 6)
@@ -210,4 +248,23 @@ private struct MediaPopupView: View {
     }
 
     private var stateColor: Color { model.playing ? .green : .orange }
+}
+
+/// Barrinhas de equalizador que sobem e descem com o som.
+private struct LevelBars: View {
+    let levels: [Float]
+    let color: Color
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 3) {
+            ForEach(levels.indices, id: \.self) { i in
+                Capsule()
+                    .fill(color.gradient)
+                    .frame(width: 4, height: 4 + 30 * CGFloat(levels[i]))
+            }
+        }
+        .frame(height: 34, alignment: .bottom)
+        .animation(.linear(duration: 1.0 / 30), value: levels)
+        .accessibilityHidden(true)
+    }
 }
