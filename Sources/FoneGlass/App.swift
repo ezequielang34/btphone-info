@@ -58,6 +58,26 @@ struct FoneGlassApp: App {
                 EqualizerStore.shared.importFiles([url])
             }
         }
+        if let i = CommandLine.arguments.firstIndex(of: "--shot"), i + 1 < CommandLine.arguments.count {
+            // Diagnóstico: deixa uma tela pronta para os prints do README.
+            let shot = CommandLine.arguments[i + 1]
+            let store = store, popup = popup
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(3))
+                if let air = store.devices.first(where: { $0.name.contains("AirPods") && $0.isConnected }) { store.selectedID = air.id }
+                switch shot {
+                case "equalizer": AppSettings.shared.mainTab = .equalizer
+                case "panel": MenuBarController.shared?.open()
+                case "popup":
+                    if let air = store.devices.first(where: { $0.name.contains("AirPods") && $0.isConnected }) { popup.show(air, connected: true) }
+                case "settings": AppWindows.openSettings(tab: .settings)
+                case "updates": AppWindows.openSettings(tab: .updates)
+                case "about": AppWindows.openSettings(tab: .about)
+                case "whatsnew": WhatsNew.showCurrent()
+                default: AppSettings.shared.mainTab = .devices
+                }
+            }
+        }
         if CommandLine.arguments.contains("--open-menu") {
             // Diagnóstico: abre o painel da barra de menus (e, com --open-list, a lista de saídas).
             Task { @MainActor in

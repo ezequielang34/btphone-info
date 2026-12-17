@@ -30,7 +30,23 @@ struct VersionNotes: Identifiable, Sendable {
 
 enum ReleaseNotes {
     static let all: [VersionNotes] = [
-        VersionNotes(version: "1.1.1", build: "9", items: [
+        VersionNotes(version: "1.1.1", build: "10", items: [
+            .init(kind: .improved,
+                  pt: "Liquid Glass de verdade em todo o app, com refração e brilho nas bordas também no painel e nos pop-ups, e a barra de transparência mudando tudo igual, de quase opaco (0%) a vidro puro (100%).",
+                  en: "Real Liquid Glass across the app, with refraction and edge highlights in the panel and pop-ups too, and the transparency slider changing everything the same way, from nearly opaque (0%) to pure glass (100%).",
+                  es: "Liquid Glass de verdad en toda la app, con refracción y brillo en los bordes también en el panel y las ventanas emergentes, y el control de transparencia cambiando todo igual, de casi opaco (0%) a vidrio puro (100%)."),
+            .init(kind: .improved,
+                  pt: "Painel da barra de menus refeito: mesmo vidro dos pop-ups, lista de saídas que abre dentro dele, atualiza sozinha e conecta fones pareados.",
+                  en: "Menu bar panel rebuilt: the same glass as the pop-ups, an output list that opens inside it, updates by itself and connects paired headphones.",
+                  es: "Panel de la barra de menús rehecho: el mismo vidrio que las ventanas emergentes y una lista de salidas que se abre dentro de él, se actualiza sola y conecta auriculares emparejados."),
+            .init(kind: .improved,
+                  pt: "Ícone da barra de menus nítido e do tamanho dos ícones do sistema, mudando na hora conforme a saída de som.",
+                  en: "Sharp menu bar icon, the same size as the system icons, changing right away with the sound output.",
+                  es: "Icono de la barra de menús nítido y del tamaño de los del sistema, que cambia al instante según la salida de sonido."),
+            .init(kind: .fixed,
+                  pt: "A sombra do painel e dos pop-ups não aparece mais através do vidro nem é cortada embaixo.",
+                  en: "The panel and pop-up shadow no longer shows through the glass or gets cut off at the bottom.",
+                  es: "La sombra del panel y de las ventanas emergentes ya no se ve a través del vidrio ni se corta abajo."),
             .init(kind: .improved,
                   pt: "O app avisa e se atualiza sozinho também quando sai um build novo da mesma versão, com correções; o aviso mostra a versão e o build.",
                   en: "The app also notifies you and updates itself when a new build of the same version comes out with fixes; the notice shows the version and build.",

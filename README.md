@@ -37,7 +37,7 @@ A native app for macOS 26+ (SwiftUI + Liquid Glass) that shows the information m
 | Audio | Actual codec (AAC-LC, SBC, aptX…), actual bitrate in kbps, sample rate, format, A2DP/HFP profile, output latency, jitter buffer | `bluetoothd` log (AuLQ), CoreAudio |
 | Connection | RSSI, SNR, noise floor, retransmission rate, band, power mode (Active/Sniff) | IOBluetooth, `bluetoothd` log |
 | Controls | Volume, mute, L/R balance, use as output, connect/disconnect, release the microphone (leaves HFP) | CoreAudio, IOBluetooth |
-| Settings (⌘,) | Language (Portuguese, English or Spanish); light, dark or automatic mode; glass transparency for the window, panel and pop-up; open at login; turn the connection, volume and music alerts on or off | `NSApp.appearance`, `SMAppService.mainApp` |
+| Settings (⌘,) | Language (Portuguese, English or Spanish); light, dark or automatic mode; one glass transparency for the whole app (window, settings, menu bar panel and pop-ups), from nearly opaque to pure Liquid Glass; open at login; turn the connection, volume and music alerts on or off | `NSApp.appearance`, `SMAppService.mainApp` |
 | Connection alert | Liquid Glass pop-up at the top of the screen, with battery levels, when headphones connect or disconnect | IOBluetooth connection notifications |
 | Volume alert | Pop-up in the same style when the volume of the current output goes up or down, or when it is muted or unmuted (keyboard, Control Center or any app) | Core Audio property listeners |
 | Music alert | Pop-up with the cover, song, artist and album when the track changes, pauses or resumes, only for Spotify, Apple Music and other music apps (browsers, video and podcasts are ignored) | Now Playing info read by a small bundled bridge run through the system `perl`, since macOS 15.4 only answers Apple processes; nothing is saved or sent |
@@ -47,7 +47,7 @@ A native app for macOS 26+ (SwiftUI + Liquid Glass) that shows the information m
 | Wired headphones | Headphones on the 3.5 mm jack or USB appear alongside the Bluetooth ones, with sample rate, format, latency, microphone, volume, balance and the connect/disconnect pop-up, plus a sample-rate and bit-depth picker; Bluetooth-only details (battery, codec, signal) are hidden | CoreAudio (transport and terminal type) |
 | Updates | Checks the project's GitHub releases when the app opens and every 6 hours; when there's a new version it offers to download it now or later, and installs it by itself after checking the file's SHA-256 and signature | GitHub Releases API |
 
-There is also a menu bar icon whose panel has a menu to choose the sound output and shows the headphones that are the current output, with battery, noise mode and volume. Closing the window keeps the app running there, out of the Dock; use **Quit** in that panel to exit.
+There is also a menu bar icon, the same size as the system icons, that changes with the current sound output. Its panel, in the same glass as the pop-ups, has a list to choose the sound output (paired headphones that are not connected show up too, and choosing one connects it) and shows the headphones that are the current output, with battery, noise mode and volume. Closing the window keeps the app running there, out of the Dock; use **Quit** in that panel to exit.
 
 ## Install
 
@@ -107,6 +107,7 @@ open "build/BTPhone Info.app" --args --test-popup AirPods  # shows the connect a
 
 ## Changes
 
+- **1.1.1 (build 10):** real Liquid Glass across the app, with one transparency setting for the window, panel and pop-ups; rebuilt menu bar panel with an output list that updates by itself and connects paired headphones; sharp menu bar icon that follows the sound output; pop-up and panel shadows fixed; new builds of the same version are offered as updates; the equalizer delay is measured on every audio cycle.
 - **1.1 (build 5):** wired headphones (3.5 mm jack and USB), sample rate and format picker, 30-band parametric equalizer per device with AutoEq import, the headphones' Bluetooth version in the Audio card, steadier battery readings, and automatic updates (Settings › Updates). Version 1.0 has no updater, so install 1.1 by hand once.
 - **1.0 (build 4):** closing the window keeps the app in the menu bar, out of the Dock.
 - **1.0 (build 3):** headphones that are connected but not playing no longer show zeroed readings (0 kbps, 0 dBm "Excellent") as if they were real.

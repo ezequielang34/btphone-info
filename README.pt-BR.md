@@ -37,7 +37,7 @@ App nativo para macOS 26+ (SwiftUI + Liquid Glass) que mostra informações que 
 | Áudio | Codec real (AAC-LC, SBC, aptX…), bitrate real em kbps, amostragem, formato, perfil A2DP/HFP, latência de saída, buffer de jitter | log do `bluetoothd` (AuLQ), CoreAudio |
 | Conexão | RSSI, SNR, piso de ruído, taxa de retransmissão, banda, modo de energia (Ativo/Sniff) | IOBluetooth, log do `bluetoothd` |
 | Controles | Volume, mudo, balanço E/D, usar como saída, conectar/desconectar, liberar microfone (sai do HFP) | CoreAudio, IOBluetooth |
-| Ajustes (⌘,) | Idioma (português, inglês ou espanhol); modo claro, escuro ou automático; transparência do vidro da janela, do painel e do pop-up; iniciar com o sistema; ligar ou desligar os avisos de conexão, de volume e de música | `NSApp.appearance`, `SMAppService.mainApp` |
+| Ajustes (⌘,) | Idioma (português, inglês ou espanhol); modo claro, escuro ou automático; uma só transparência do vidro para o app inteiro (janela, ajustes, painel da barra de menus e pop-ups), de quase opaco a Liquid Glass puro; iniciar com o sistema; ligar ou desligar os avisos de conexão, de volume e de música | `NSApp.appearance`, `SMAppService.mainApp` |
 | Aviso de conexão | Pop-up de Liquid Glass no alto da tela, com bateria, ao conectar ou desconectar um fone | Notificações de conexão do IOBluetooth |
 | Aviso de volume | Pop-up no mesmo estilo quando o volume da saída atual sobe ou desce, ou quando o som é cortado ou devolvido (teclado, Central de Controle ou qualquer app) | *Listeners* de propriedades do Core Audio |
 | Aviso de música | Pop-up com a capa, a música, o artista e o álbum ao trocar de faixa, pausar ou voltar a tocar, só para Spotify, Apple Music e outros apps de música (navegadores, vídeos e podcasts são ignorados) | Informação de "Tocando agora" lida por uma pequena ponte incluída no app e executada pelo `perl` do sistema, já que desde o macOS 15.4 ela só responde a processos da Apple; nada é gravado nem enviado |
@@ -47,7 +47,7 @@ App nativo para macOS 26+ (SwiftUI + Liquid Glass) que mostra informações que 
 | Fones com fio | Fones no P2 ou no USB aparecem junto com os Bluetooth, com amostragem, formato, latência, microfone, volume, balanço e o pop-up de conexão, além da escolha de taxa de amostragem e de bits; o que é só do Bluetooth (bateria, codec, sinal) não aparece | CoreAudio (tipo de transporte e de terminal) |
 | Atualizações | Consulta as releases do projeto no GitHub ao abrir e a cada 6 horas; quando há versão nova, oferece baixar agora ou depois e instala sozinho, depois de conferir o SHA-256 e a assinatura do arquivo | API de Releases do GitHub |
 
-Também tem um ícone na barra de menus cujo painel tem um menu para escolher a saída de som e mostra o fone que é a saída atual, com bateria, modo de ruído e volume. Fechar a janela mantém o app rodando ali, fora do Dock; para encerrar, use **Sair** nesse painel.
+Também tem um ícone na barra de menus, do tamanho dos ícones do sistema, que muda conforme a saída de som atual. O painel dele, com o mesmo vidro dos pop-ups, tem uma lista para escolher a saída de som (fones pareados e desconectados aparecem também, e escolher um conecta ele) e mostra o fone que é a saída atual, com bateria, modo de ruído e volume. Fechar a janela mantém o app rodando ali, fora do Dock; para encerrar, use **Sair** nesse painel.
 
 ## Instalar
 
@@ -107,6 +107,7 @@ open "build/BTPhone Info.app" --args --test-popup AirPods  # mostra o aviso de c
 
 ## Mudanças
 
+- **1.1.1 (build 10):** Liquid Glass de verdade em todo o app, com uma só transparência para janela, painel e pop-ups; painel da barra de menus refeito, com lista de saídas que atualiza sozinha e conecta fones pareados; ícone da barra de menus nítido e seguindo a saída de som; sombras dos pop-ups e do painel corrigidas; builds novos da mesma versão chegam como atualização; o atraso do equalizador é medido a cada ciclo de áudio.
 - **1.1 (build 5):** fones com fio (P2 e USB), escolha de taxa de amostragem e formato, equalizador paramétrico de 30 bandas por dispositivo com importação do AutoEq, versão do Bluetooth do fone no card de Áudio, bateria mais estável e atualização automática (Ajustes › Atualizações). A versão 1.0 não tem o atualizador, então instale a 1.1 manualmente uma vez.
 - **1.0 (build 4):** fechar a janela mantém o app na barra de menus, fora do Dock.
 - **1.0 (build 3):** fones conectados mas sem tocar não mostram mais leituras zeradas (0 kbps, 0 dBm "Excelente") como se fossem reais.
