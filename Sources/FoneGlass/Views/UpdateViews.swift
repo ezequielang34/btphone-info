@@ -15,6 +15,7 @@ enum UpdatePrompt {
             window.titlebarAppearsTransparent = true
             window.titleVisibility = .hidden
             window.isMovableByWindowBackground = true
+            window.backgroundColor = .appWindowBackground
             window.isReleasedWhenClosed = false
             window.level = .floating
             window.identifier = NSUserInterfaceItemIdentifier("update")
@@ -326,6 +327,7 @@ enum WhatsNew {
             window.titlebarAppearsTransparent = true
             window.titleVisibility = .hidden
             window.isMovableByWindowBackground = true
+            window.backgroundColor = .appWindowBackground
             window.isReleasedWhenClosed = false
             window.identifier = NSUserInterfaceItemIdentifier("whatsnew")
             self.window = window

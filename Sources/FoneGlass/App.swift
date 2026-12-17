@@ -120,12 +120,14 @@ struct FoneGlassApp: App {
                 .environment(store)
                 .environment(\.locale, AppSettings.shared.language.locale)
                 .frame(minWidth: 900, minHeight: 640)
+                .appWindowBackground()
         }
         .windowToolbarStyle(.unified)
         .defaultSize(width: 1120, height: 780)
 
         Settings {
             SettingsView()
+                .appWindowBackground()
         }
     }
 }

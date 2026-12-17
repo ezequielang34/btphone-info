@@ -155,6 +155,29 @@ extension View {
     }
 }
 
+extension NSColor {
+    /// Fundo das janelas: cinza claro chapado (#E8E8E8) no tema claro; o do sistema no escuro.
+    static let appWindowBackground = NSColor(name: "appWindowBackground") { appearance in
+        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            ? .windowBackgroundColor
+            : NSColor(srgbRed: 0xE8 / 255.0, green: 0xE8 / 255.0, blue: 0xE8 / 255.0, alpha: 1)
+    }
+}
+
+extension View {
+    /// Fundo da janela do app (ver `NSColor.appWindowBackground`).
+    func appWindowBackground() -> some View { modifier(AppWindowBackground()) }
+}
+
+private struct AppWindowBackground: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+    func body(content: Content) -> some View {
+        content.containerBackground(scheme == .dark ? AnyShapeStyle(.windowBackground)
+                                                    : AnyShapeStyle(Color(nsColor: .appWindowBackground)),
+                                    for: .window)
+    }
+}
+
 private struct AppGlass: ViewModifier {
     let shape: AnyShape
     let floating: Bool
