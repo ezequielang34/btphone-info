@@ -264,7 +264,7 @@ private struct EQCurveCard: View {
         GlassCard(title: L("Curva"), symbol: "point.topleft.down.to.point.bottomright.curvepath", tint: .mint) {
             EQCurveView()
                 .frame(height: 230)
-            Text(L("Arraste um ponto para mudar a frequência e o ganho da banda."))
+            Text(L("Arraste um ponto para mudar a frequência e o ganho da banda. Dois cliques num ponto ou numa barra restauram a banda."))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -324,6 +324,16 @@ struct EQCurveView: View {
                     eq.bands[i].gain = min(max(g, EQ.gainRange.lowerBound), EQ.gainRange.upperBound)
                 }
                 .onEnded { _ in EqualizerStore.shared.draggingBand = nil })
+            .simultaneousGesture(SpatialTapGesture(count: 2).onEnded { tap in
+                // Duplo clique num ponto da curva restaura aquela banda.
+                let eq = EqualizerStore.shared
+                guard let nearest = eq.bands.min(by: { a, b in
+                    hypot(x(a.frequency, size) - tap.location.x, y(a.gain, size) - tap.location.y) <
+                    hypot(x(b.frequency, size) - tap.location.x, y(b.gain, size) - tap.location.y)
+                }) else { return }
+                eq.selectedBand = nearest.id
+                eq.resetBand(nearest.id)
+            })
         }
     }
 
@@ -398,7 +408,11 @@ private struct EQBandRow: View {
                                                       eq.selectedBand = band.id
                                                       if eq.bands.indices.contains(band.id) { eq.bands[band.id].gain = v }
                                                   }),
-                                   range: EQ.gainRange, step: 0.5)
+                                   range: EQ.gainRange, step: 0.5,
+                                   onDoubleClick: {
+                                       eq.selectedBand = band.id
+                                       eq.resetBand(band.id)
+                                   })
                         .frame(height: 130)
                     Image(systemName: band.type.symbol)
                         .font(.system(size: 9))
@@ -423,6 +437,8 @@ struct VerticalSlider: View {
     @Binding var value: Double
     var range: ClosedRange<Double>
     var step: Double = 0
+    /// Duplo clique: restaura (por padrão, volta o valor a zero).
+    var onDoubleClick: (() -> Void)? = nil
 
     var body: some View {
         GeometryReader { geo in
@@ -449,7 +465,11 @@ struct VerticalSlider: View {
                 if step > 0 { v = (v / step).rounded() * step }
                 value = min(max(v, range.lowerBound), range.upperBound)
             })
-            .onTapGesture(count: 2) { value = 0 }
+            // Simultâneo: com o arraste começando no clique (distância 0), um toque
+            // comum nunca seria reconhecido e o duplo clique não fazia nada.
+            .simultaneousGesture(TapGesture(count: 2).onEnded {
+                if let onDoubleClick { onDoubleClick() } else { value = 0 }
+            })
         }
     }
 }

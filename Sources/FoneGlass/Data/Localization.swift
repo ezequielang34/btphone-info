@@ -332,7 +332,7 @@ private let translations: [String: (String, String)] = [
     "Pré-amplificação": ("Preamp", "Preamplificación"),
     "Abaixa o volume na medida do maior reforço, para não distorcer": ("Lowers the level by the largest boost so it doesn't distort", "Baja el nivel según el mayor refuerzo para que no distorsione"),
     "Curva": ("Curve", "Curva"),
-    "Arraste um ponto para mudar a frequência e o ganho da banda.": ("Drag a point to change the band's frequency and gain.", "Arrastra un punto para cambiar la frecuencia y la ganancia de la banda."),
+    "Arraste um ponto para mudar a frequência e o ganho da banda. Dois cliques num ponto ou numa barra restauram a banda.": ("Drag a point to change the band's frequency and gain. Double-click a point or a slider to reset the band.", "Arrastra un punto para cambiar la frecuencia y la ganancia de la banda. Doble clic en un punto o una barra restaura la banda."),
     "Bandas": ("Bands", "Bandas"),
     "Clique duas vezes num controle para zerar a banda.": ("Double-click a slider to reset the band to 0.", "Haz doble clic en un control para poner la banda a 0."),
     "Banda %@": ("Band %@", "Banda %@"),

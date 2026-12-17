@@ -36,7 +36,6 @@ final class SystemAudioEQ {
     @ObservationIgnored private var rebuildTask: Task<Void, Never>?
     /// Avisa quando a taxa da saída muda (pelo BTPhone Info ou pela Configuração de Áudio e MIDI).
     @ObservationIgnored private var rateListener: (device: AudioObjectID, block: AudioObjectPropertyListenerBlock)?
-    @ObservationIgnored private let ioQueue = DispatchQueue(label: "app.foneglass.eq.io", qos: .userInteractive)
 
     init() {
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
@@ -119,6 +118,12 @@ final class SystemAudioEQ {
         err = AudioHardwareCreateAggregateDevice(description as CFDictionary, &newAggregate)
         guard err == noErr else { return fail(L("Não foi possível criar a saída do equalizador"), err) }
         aggregateID = newAggregate
+        // Latência: o filtro em si não atrasa nada (biquads, amostra a amostra); o atraso
+        // vem do buffer do dispositivo agregado (um ciclo de captura + um de saída).
+        // Usa o menor buffer que a saída aceita, sem descer de 64 quadros (~1,3 ms a 48 kHz),
+        // abaixo disso o ganho é mínimo e o risco de falhas no som cresce.
+        // (Saídas Bluetooth não descem de 256 quadros: o atraso fica em 2 × 256 ≈ 11 ms, antes 2 × 512.)
+        CA.setSmallestBuffer(newAggregate, floor: 64)
 
         sampleRate = CA.nominalSampleRate(newAggregate) ?? 48_000
         render.reset()
@@ -126,7 +131,8 @@ final class SystemAudioEQ {
 
         let render = self.render
         var newProc: AudioDeviceIOProcID?
-        err = AudioDeviceCreateIOProcIDWithBlock(&newProc, newAggregate, ioQueue) { _, input, _, output, _ in
+        // Sem fila: o bloco roda direto na thread de tempo real do Core Audio, sem um salto a mais.
+        err = AudioDeviceCreateIOProcIDWithBlock(&newProc, newAggregate, nil) { _, input, _, output, _ in
             render.process(input: input, output: output)
         }
         guard err == noErr, let newProc else { return fail(L("Não foi possível iniciar o equalizador"), err) }
@@ -136,6 +142,7 @@ final class SystemAudioEQ {
         guard err == noErr else { return fail(L("Não foi possível iniciar o equalizador"), err) }
         status = .running(output: outputName)
         watchRate(of: output)
+
         #if DEBUG
         let info = "own=\(ownProcess) tap=\(newTap) agg=\(newAggregate) rate=\(sampleRate) perm=\(AudioCapturePermission.preflight())\n"
         try? info.write(toFile: NSHomeDirectory() + "/Library/Caches/btphone-eq.txt", atomically: true, encoding: .utf8)
@@ -430,6 +437,22 @@ enum CA {
         AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address,
                                    UInt32(MemoryLayout<pid_t>.size), &pid, &size, &object)
         return object
+    }
+
+    /// Põe o buffer do dispositivo no menor tamanho aceito (respeitando `floor`).
+    @discardableResult
+    static func setSmallestBuffer(_ device: AudioObjectID, floor: UInt32) -> OSStatus {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyBufferFrameSizeRange,
+                                                 mScope: kAudioObjectPropertyScopeGlobal,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        var range = AudioValueRange()
+        var size = UInt32(MemoryLayout<AudioValueRange>.size)
+        let e = AudioObjectGetPropertyData(device, &address, 0, nil, &size, &range)
+        guard e == noErr else { return e }
+        var frames = UInt32(max(range.mMinimum, Double(floor)).rounded(.up))
+        frames = min(frames, UInt32(range.mMaximum))
+        address.mSelector = kAudioDevicePropertyBufferFrameSize
+        return AudioObjectSetPropertyData(device, &address, 0, nil, UInt32(MemoryLayout<UInt32>.size), &frames)
     }
 
     static func nominalSampleRate(_ object: AudioObjectID) -> Double? {

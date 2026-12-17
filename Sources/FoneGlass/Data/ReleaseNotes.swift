@@ -31,6 +31,14 @@ struct VersionNotes: Identifiable, Sendable {
 enum ReleaseNotes {
     static let all: [VersionNotes] = [
         VersionNotes(version: "1.1", build: "6", items: [
+            .init(kind: .improved,
+                  pt: "O equalizador adiciona metade da latência de antes: cerca de 11 ms no Bluetooth, contra 23 ms.",
+                  en: "The equalizer adds half the latency it used to: about 11 ms on Bluetooth, down from 23 ms.",
+                  es: "El ecualizador añade la mitad de latencia que antes: unos 11 ms en Bluetooth, frente a 23 ms."),
+            .init(kind: .fixed,
+                  pt: "Dois cliques numa barra ou num ponto da curva do equalizador voltam a restaurar a banda.",
+                  en: "Double-clicking a slider or a curve point in the equalizer resets the band again.",
+                  es: "Doble clic en una barra o en un punto de la curva del ecualizador vuelve a restaurar la banda."),
             .init(kind: .new,
                   pt: "Aba Equalizador: equalizador paramétrico de 30 bandas (1/3 de oitava) para todo o som do Mac, com curva arrastável, 11 pré-definições, pré-amplificação e perfis salvos.",
                   en: "Equalizer tab: a 30-band parametric equalizer (1/3 octave) for all Mac audio, with a draggable curve, 11 presets, preamp and saved profiles.",
