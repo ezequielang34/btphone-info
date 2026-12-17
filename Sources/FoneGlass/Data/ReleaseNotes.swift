@@ -30,7 +30,7 @@ struct VersionNotes: Identifiable, Sendable {
 
 enum ReleaseNotes {
     static let all: [VersionNotes] = [
-        VersionNotes(version: "1.1", build: "7", items: [
+        VersionNotes(version: "1.1", build: "8", items: [
             .init(kind: .improved,
                   pt: "O equalizador adiciona metade da latência de antes: cerca de 11 ms no Bluetooth, contra 23 ms.",
                   en: "The equalizer adds half the latency it used to: about 11 ms on Bluetooth, down from 23 ms.",
@@ -40,9 +40,9 @@ enum ReleaseNotes {
                   en: "The music pop-up has little equalizer bars that move with the sound (with the System Audio Recording permission; without it, a simple animation).",
                   es: "El aviso de música tiene barritas de ecualizador que se mueven con el sonido (con el permiso de Grabación de audio del sistema; sin él, una animación simple)."),
             .init(kind: .new,
-                  pt: "Latência do equalizador ajustável na aba Perfil, de 32 a 1024 amostras, mostrando o valor que a saída aceitou e o atraso em milissegundos.",
-                  en: "Adjustable equalizer latency in the Profile card, from 32 to 1024 samples, showing the value the output accepted and the delay in milliseconds.",
-                  es: "Latencia del ecualizador ajustable en la tarjeta Perfil, de 32 a 1024 muestras, mostrando el valor que aceptó la salida y el retardo en milisegundos."),
+                  pt: "Latência do equalizador ajustável na aba Perfil, de 32 a 1024 amostras, mostrando o valor que a saída aceitou e o atraso medido em milissegundos.",
+                  en: "Adjustable equalizer latency in the Profile card, from 32 to 1024 samples, showing the value the output accepted and the measured delay in milliseconds.",
+                  es: "Latencia del ecualizador ajustable en la tarjeta Perfil, de 32 a 1024 muestras, mostrando el valor que aceptó la salida y el retardo medido en milisegundos."),
             .init(kind: .fixed,
                   pt: "Dois cliques numa barra ou num ponto da curva do equalizador voltam a restaurar a banda.",
                   en: "Double-clicking a slider or a curve point in the equalizer resets the band again.",
