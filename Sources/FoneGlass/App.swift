@@ -44,7 +44,7 @@ struct FoneGlassApp: App {
         popup = ConnectionPopupController(store: store)
         volumePopup = VolumePopupController(store: store)
         mediaPopup = MediaPopupController()
-        MenuWindowStyler.install()
+        MenuBarController.install(store: store)
         DockController.install()
         _ = EqualizerStore.shared   // religa o equalizador se ele estava ligado
         _ = Updater.shared          // procura versões novas no GitHub, se estiver ligado
@@ -56,6 +56,21 @@ struct FoneGlassApp: App {
             Task { @MainActor in
                 AppSettings.shared.mainTab = .equalizer
                 EqualizerStore.shared.importFiles([url])
+            }
+        }
+        if CommandLine.arguments.contains("--open-menu") {
+            // Diagnóstico: abre o painel da barra de menus (e, com --open-list, a lista de saídas).
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(3))
+                if CommandLine.arguments.contains("--close-main") {
+                    for w in NSApp.windows where w.identifier?.rawValue.hasPrefix("main") ?? false { w.close() }
+                    try? await Task.sleep(for: .seconds(1))
+                }
+                MenuBarController.shared?.open()
+                if CommandLine.arguments.contains("--open-list") {
+                    try? await Task.sleep(for: .seconds(1))
+                    MenuPanelState.shared.outputListOpen = true
+                }
             }
         }
         if CommandLine.arguments.contains("--test-popup") {
@@ -88,15 +103,6 @@ struct FoneGlassApp: App {
         }
         .windowToolbarStyle(.unified)
         .defaultSize(width: 1120, height: 780)
-
-        MenuBarExtra {
-            MenuBarPanel()
-                .environment(store)
-                .environment(\.locale, AppSettings.shared.language.locale)
-        } label: {
-            Image(systemName: (store.currentOutputHeadphone ?? store.connectedAudio.first)?.kind.symbol ?? "headphones")
-        }
-        .menuBarExtraStyle(.window)
 
         Settings {
             SettingsView()

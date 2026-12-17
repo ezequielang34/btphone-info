@@ -4,8 +4,6 @@ import CoreAudio
 
 struct MenuBarPanel: View {
     @Environment(BluetoothStore.self) private var store
-    @Environment(\.openWindow) private var openWindow
-    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -38,9 +36,7 @@ struct MenuBarPanel: View {
 
             if Updater.shared.updateAvailable, let latest = Updater.shared.latest {
                 Button {
-                    AppSettings.shared.settingsTab = .updates
-                    openSettings()
-                    NSApp.activate()
+                    AppWindows.openSettings(tab: .updates)
                 } label: {
                     Label(L("Versão %@ disponível", latest.label), systemImage: "arrow.down.circle.fill")
                         .frame(maxWidth: .infinity)
@@ -51,16 +47,15 @@ struct MenuBarPanel: View {
 
             HStack {
                 Button(L("Abrir BTPhone Info")) {
-                    openWindow(id: "main")
-                    NSApp.activate()
+                    AppWindows.openMain()
                 }
                 Button {
-                    openSettings()
-                    NSApp.activate()
+                    AppWindows.openSettings()
                 } label: {
                     Image(systemName: "gearshape")
                 }
                 .help(L("Ajustes do BTPhone Info"))
+                .accessibilityLabel(L("Ajustes do BTPhone Info"))
                 Spacer()
                 Button(L("Sair")) { NSApp.terminate(nil) }
             }
@@ -71,8 +66,6 @@ struct MenuBarPanel: View {
         .frame(width: 370)
         .appGlass(in: .rect(cornerRadius: 26))
         .padding(10)
-        .containerBackground(.clear, for: .window)
-        .background(TransparentWindow())
     }
 }
 
@@ -292,69 +285,5 @@ private struct MenuDeviceSection: View {
                 .foregroundStyle(.secondary)
         }
         .help("\(help): \(level)%")
-    }
-}
-
-/// Deixa a janela do MenuBarExtra sem fundo nem sombra, para que só o
-/// cartão de vidro apareça flutuando sob a barra de menus.
-private struct TransparentWindow: NSViewRepresentable {
-    final class Probe: NSView {
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            MenuWindowStyler.style(window)
-            DispatchQueue.main.async { MenuWindowStyler.style(self.window) }
-        }
-    }
-
-    func makeNSView(context: Context) -> NSView { Probe() }
-
-    func updateNSView(_ view: NSView, context: Context) {
-        DispatchQueue.main.async { MenuWindowStyler.style(view.window) }
-    }
-}
-
-enum MenuWindowStyler {
-    /// Reaplica o estilo sempre que a janela do menu se atualiza, porque o
-    /// SwiftUI pode recriar a camada de fundo.
-    static func install() {
-        NotificationCenter.default.addObserver(forName: NSWindow.didUpdateNotification, object: nil, queue: .main) { note in
-            guard let window = note.object as? NSWindow, window.isVisible,
-                  String(describing: type(of: window)).hasPrefix("MenuBarExtraWindow") else { return }
-            MainActor.assumeIsolated { style(window) }
-        }
-    }
-
-    @MainActor
-    static func style(_ window: NSWindow?) {
-        guard let window, String(describing: type(of: window)).hasPrefix("MenuBarExtraWindow") else { return }
-        if window.isOpaque { window.isOpaque = false }
-        if window.backgroundColor != .clear { window.backgroundColor = .clear }
-        if window.hasShadow { window.hasShadow = false }
-        guard let host = window.contentView, let background = outermostGlass(in: host) else { return }
-        // A subcamada de vidro do fundo tem: desfoque (CABackdropLayer), o portal que
-        // desenha o nosso conteúdo (SDFPortalLayer) e a forma/realce do vidro (CASDFLayer).
-        // Escondemos só o desfoque e a forma; o portal continua visível.
-        for glass in background.sublayers ?? [] where containsBackdrop(glass) {
-            for part in glass.sublayers ?? [] {
-                let name = String(describing: type(of: part))
-                let isGlassPart = name.contains("Backdrop") || name == "CASDFLayer"
-                if isGlassPart && !part.isHidden { part.isHidden = true }
-            }
-        }
-    }
-
-    /// Primeira camada SDF (vidro) em largura, que é o fundo da janela inteira.
-    private static func outermostGlass(in root: NSView) -> CALayer? {
-        var queue = [root]
-        while !queue.isEmpty {
-            let view = queue.removeFirst()
-            if let layer = view.layer, String(describing: type(of: layer)).contains("SDFLayer") { return layer }
-            queue.append(contentsOf: view.subviews)
-        }
-        return nil
-    }
-
-    private static func containsBackdrop(_ layer: CALayer) -> Bool {
-        layer.sublayers?.contains { String(describing: type(of: $0)).contains("Backdrop") } ?? false
     }
 }

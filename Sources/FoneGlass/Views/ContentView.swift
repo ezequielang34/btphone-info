@@ -3,10 +3,12 @@ import SwiftUI
 struct ContentView: View {
     @Environment(BluetoothStore.self) private var store
     @Environment(\.openURL) private var openURL
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         @Bindable var store = store
         @Bindable var settings = AppSettings.shared
+        let _ = { AppWindows.openWindow = openWindow }()
         NavigationSplitView {
             Sidebar()
                 .navigationSplitViewColumnWidth(min: 230, ideal: 260, max: 320)
