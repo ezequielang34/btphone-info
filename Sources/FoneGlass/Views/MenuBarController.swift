@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import CoreAudio
 
 /// Ícone e painel da barra de menus, feitos à mão (como os pop-ups) em vez do
 /// `MenuBarExtra`: a janela do sistema traz o próprio vidro, que não segue a
@@ -30,27 +31,83 @@ final class MenuBarController: NSObject {
         item.button?.sendAction(on: [.leftMouseDown, .rightMouseDown])
         item.button?.setAccessibilityLabel("BTPhone Info")
         trackIcon()
+        watchOutput()
     }
 
-    /// Medido ao lado do Wi-Fi e do Bluetooth: 14 pt com traço médio tem a mesma altura e
-    /// espessura. Acima disso o botão da barra corta o arco de cima do fone.
+    /// Medido ao lado do Wi-Fi e do Bluetooth: 14 pt com traço médio tem a mesma altura e espessura.
     static let iconPointSize: CGFloat = 14
     static let iconWeight: NSFont.Weight = .medium
 
-    /// Ícone do fone que está tocando (ou do primeiro conectado); acompanha o store.
+    private var currentSymbol = ""
+
+    /// Símbolo da saída de som atual: o do fone (AirPods, Beats…) quando o app o conhece;
+    /// senão, o do tipo de saída (alto-falantes do Mac, monitor, USB…).
+    private func outputSymbol() -> String {
+        let current = AudioSystem.defaultDevice(output: true) ?? store.outputDeviceID
+        if let phone = store.connectedAudio.first(where: { $0.audio?.outputID == current }) { return phone.kind.symbol }
+        return AudioSystem.outputChoices().first { $0.id == current }?.device.symbol ?? "headphones"
+    }
+
+    /// Acompanha o store (fones conectados, bateria…) e redesenha o ícone quando algo muda.
     private func trackIcon() {
         let name = withObservationTracking {
-            (store.currentOutputHeadphone ?? store.connectedAudio.first)?.kind.symbol ?? "headphones"
+            _ = store.outputDeviceID
+            _ = store.connectedAudio.map(\.id)
+            return outputSymbol()
         } onChange: { [weak self] in
             DispatchQueue.main.async { self?.trackIcon() }
         }
-        // Mesmo tamanho e traço dos ícones do sistema na barra de menus (Wi-Fi, Bluetooth…).
+        setIcon(name)
+    }
+
+    /// Troca de saída no macOS: atualiza na hora, sem esperar a próxima leitura do store.
+    private func watchOutput() {
+        for selector in [kAudioHardwarePropertyDefaultOutputDevice, kAudioHardwarePropertyDevices] {
+            var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal,
+                                                     mElement: kAudioObjectPropertyElementMain)
+            AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main) { [weak self] _, _ in
+                MainActor.assumeIsolated { self?.setIcon(self?.outputSymbol() ?? "headphones") }
+            }
+        }
+        // O ícone é desenhado alinhado aos pixels da posição atual; se a barra o mover, redesenha.
+        if let window = item.button?.window {
+            NotificationCenter.default.addObserver(forName: NSWindow.didMoveNotification, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.setIcon(self?.currentSymbol ?? "headphones", force: true) }
+            }
+            NotificationCenter.default.addObserver(forName: NSWindow.didChangeBackingPropertiesNotification, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.setIcon(self?.currentSymbol ?? "headphones", force: true) }
+            }
+        }
+    }
+
+    /// Desenha o símbolo numa imagem do tamanho do botão, com o símbolo em pixels inteiros
+    /// da tela. O botão da barra fica em meio pixel, e o símbolo centralizado nele saía
+    /// borrado (bordas cinzas dobradas); os ícones do sistema são alinhados assim.
+    private func setIcon(_ name: String, force: Bool = false) {
+        guard let button = item.button, force || name != currentSymbol || button.image == nil else { return }
+        currentSymbol = name
         let config = NSImage.SymbolConfiguration(pointSize: Self.iconPointSize, weight: Self.iconWeight)
-        let image = (NSImage(systemSymbolName: name, accessibilityDescription: "BTPhone Info")
+        guard let symbol = (NSImage(systemSymbolName: name, accessibilityDescription: "BTPhone Info")
             ?? NSImage(systemSymbolName: "headphones", accessibilityDescription: "BTPhone Info"))?
-            .withSymbolConfiguration(config)
-        image?.isTemplate = true
-        item.button?.image = image
+            .withSymbolConfiguration(config) else { return }
+        let box = button.bounds.size
+        let scale = button.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
+        let inWindow = button.convert(button.bounds, to: nil).origin
+        // Quanto a origem do botão está fora do grade de pixels (0…1 pixel).
+        let fx = inWindow.x * scale - (inWindow.x * scale).rounded(.down)
+        let fy = inWindow.y * scale - (inWindow.y * scale).rounded(.down)
+        let s = symbol.size
+        let image = NSImage(size: box, flipped: false) { rect in
+            let x = (((rect.width - s.width) / 2 * scale).rounded() - fx) / scale
+            let y = (((rect.height - s.height) / 2 * scale).rounded() - fy) / scale
+            symbol.draw(in: NSRect(x: x, y: y, width: s.width, height: s.height))
+            return true
+        }
+        image.isTemplate = true
+        image.accessibilityDescription = "BTPhone Info"
+        button.imageScaling = .scaleNone
+        button.imagePosition = .imageOnly
+        button.image = image
     }
 
     var isOpen: Bool { panel?.isVisible ?? false }
