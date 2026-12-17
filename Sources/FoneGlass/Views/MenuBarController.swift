@@ -32,6 +32,11 @@ final class MenuBarController: NSObject {
         trackIcon()
     }
 
+    /// Medido ao lado do Wi-Fi e do Bluetooth: 14 pt com traço médio tem a mesma altura e
+    /// espessura. Acima disso o botão da barra corta o arco de cima do fone.
+    static let iconPointSize: CGFloat = 14
+    static let iconWeight: NSFont.Weight = .medium
+
     /// Ícone do fone que está tocando (ou do primeiro conectado); acompanha o store.
     private func trackIcon() {
         let name = withObservationTracking {
@@ -39,10 +44,13 @@ final class MenuBarController: NSObject {
         } onChange: { [weak self] in
             DispatchQueue.main.async { self?.trackIcon() }
         }
-        let image = NSImage(systemSymbolName: name, accessibilityDescription: "BTPhone Info")
-            ?? NSImage(systemSymbolName: "headphones", accessibilityDescription: "BTPhone Info")
+        // Mesmo tamanho e traço dos ícones do sistema na barra de menus (Wi-Fi, Bluetooth…).
+        let config = NSImage.SymbolConfiguration(pointSize: Self.iconPointSize, weight: Self.iconWeight)
+        let image = (NSImage(systemSymbolName: name, accessibilityDescription: "BTPhone Info")
+            ?? NSImage(systemSymbolName: "headphones", accessibilityDescription: "BTPhone Info"))?
+            .withSymbolConfiguration(config)
         image?.isTemplate = true
-        if item.button?.image?.name() != name { item.button?.image = image }
+        item.button?.image = image
     }
 
     var isOpen: Bool { panel?.isVisible ?? false }
