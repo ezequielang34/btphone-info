@@ -159,7 +159,7 @@ final class SpatialAudio {
         outputKey = newKey
         if let newKey { edit(newKey) }
         if activeEnabled {
-            if procID == nil, status == .off || status == .waiting { start() } else { scheduleRebuild() }
+            if pipe == nil, status == .off || status == .waiting { start() } else { scheduleRebuild() }
         } else if status != .off {
             stop()
         }
@@ -173,23 +173,17 @@ final class SpatialAudio {
     /// captura e a saída (medido a cada ciclo) mais o atraso interno do misturador.
     private(set) var measuredDelayMs: Double?
     @ObservationIgnored private var delayTimer: Timer?
-    @ObservationIgnored private var builtRate = 48_000.0
 
     /// Processos de áudio sendo capturados agora (o equalizador deixa estes de fora).
     @ObservationIgnored private(set) var tappedProcesses: [AudioObjectID] = []
 
     @ObservationIgnored let render = SpatialRenderState()
-    @ObservationIgnored private var tapID = AudioObjectID(kAudioObjectUnknown)
-    @ObservationIgnored private var aggregateID = AudioObjectID(kAudioObjectUnknown)
-    @ObservationIgnored private var procID: AudioDeviceIOProcID?
+    @ObservationIgnored private(set) var pipe: TapPipe?
     @ObservationIgnored private var listening = false
     @ObservationIgnored private var rebuildTask: Task<Void, Never>?
     @ObservationIgnored private var appsTimer: Timer?
     @ObservationIgnored private var lastTargets: [AudioObjectID] = []
-    @ObservationIgnored private var tapDescription: CATapDescription?
-    // Segundo tap: os apps que não passam pelo equalizador, quando só parte deles passa.
-    @ObservationIgnored private var plainTapID = AudioObjectID(kAudioObjectUnknown)
-    @ObservationIgnored private var plainDescription: CATapDescription?
+    /// Os apps que não passam pelo equalizador, quando só parte deles passa (segundo tap).
     @ObservationIgnored private var lastPlain: [AudioObjectID] = []
     @ObservationIgnored private var builtOutputUID: String?
 
@@ -273,7 +267,7 @@ final class SpatialAudio {
         let targets = Self.processes(for: activeApps)
         let parts = split(targets, by: EqualizerStore.shared.engine)
         dlog("spatial build targets=\(targets) last=\(lastTargets)")
-        let running = procID != nil && aggregateID != kAudioObjectUnknown && tapID != kAudioObjectUnknown
+        let running = pipe != nil
         let output = CA.defaultOutputDevice()
         let outputUID = output == kAudioObjectUnknown ? nil : CA.string(output, kAudioDevicePropertyDeviceUID)
         if running, outputUID == builtOutputUID {
@@ -281,10 +275,8 @@ final class SpatialAudio {
             // o som). Troca a lista no tap rodando, sem desmontar: sem corte nem estalo.
             if targets == lastTargets, parts.mode == equalized, parts.plain == lastPlain { return }
             // Passar de um para dois taps (ou o contrário) exige remontar.
-            if let tapDescription, (parts.mode == .some) == (equalized == .some) {
-                tapDescription.processes = parts.eq
-                plainDescription?.processes = parts.plain
-                if CA.updateTap(tapID, tapDescription), plainDescription.map({ CA.updateTap(plainTapID, $0) }) ?? true {
+            if let pipe, (parts.mode == .some) == (equalized == .some) {
+                if pipe.update(parts.mode == .some ? [parts.eq, parts.plain] : [parts.eq]) {
                     equalized = parts.mode
                     lastPlain = parts.plain
                     dlog("spatial updateTap ok")
@@ -317,91 +309,48 @@ final class SpatialAudio {
         }
         let outputName = CA.string(output, kAudioObjectPropertyName) ?? L("Saída atual")
 
-        let tap = CATapDescription(stereoMixdownOfProcesses: parts.eq)
-        tapDescription = tap
         equalized = parts.mode
         lastPlain = parts.plain
         builtOutputUID = outputUID
-        tap.uuid = UUID()
-        tap.name = "BTPhone Info Spatial"
-        tap.isPrivate = true
-        tap.muteBehavior = .mutedWhenTapped
-        var newTap = AudioObjectID(kAudioObjectUnknown)
-        var err = AudioHardwareCreateProcessTap(tap, &newTap)
-        guard err == noErr else { return fail(L("Não foi possível capturar o som dos apps"), err) }
-        tapID = newTap
-
-        // Só parte dos apps passa pelo equalizador: os demais vêm por um segundo tap.
-        var taps: [[String: Any]] = [[kAudioSubTapDriftCompensationKey: true, kAudioSubTapUIDKey: tap.uuid.uuidString]]
-        if parts.mode == .some {
-            let plain = CATapDescription(stereoMixdownOfProcesses: parts.plain)
-            plain.uuid = UUID()
-            plain.name = "BTPhone Info Spatial 2"
-            plain.isPrivate = true
-            plain.muteBehavior = .mutedWhenTapped
-            var second = AudioObjectID(kAudioObjectUnknown)
-            err = AudioHardwareCreateProcessTap(plain, &second)
-            guard err == noErr else { return fail(L("Não foi possível capturar o som dos apps"), err) }
-            plainTapID = second
-            plainDescription = plain
-            taps.append([kAudioSubTapDriftCompensationKey: true, kAudioSubTapUIDKey: plain.uuid.uuidString])
-        }
         render.splitInput = parts.mode == .some
-
-        let description: [String: Any] = [
-            kAudioAggregateDeviceNameKey: "BTPhone Info Spatial",
-            kAudioAggregateDeviceUIDKey: "app.foneglass.spatial." + UUID().uuidString,
-            kAudioAggregateDeviceMainSubDeviceKey: outputUID,
-            kAudioAggregateDeviceIsPrivateKey: true,
-            kAudioAggregateDeviceIsStackedKey: false,
-            kAudioAggregateDeviceTapAutoStartKey: true,
-            kAudioAggregateDeviceSubDeviceListKey: [[kAudioSubDeviceUIDKey: outputUID]],
-            kAudioAggregateDeviceTapListKey: taps,
-        ]
-        var newAggregate = AudioObjectID(kAudioObjectUnknown)
-        err = AudioHardwareCreateAggregateDevice(description as CFDictionary, &newAggregate)
-        guard err == noErr else { return fail(L("Não foi possível criar a saída do áudio espacial"), err) }
-        aggregateID = newAggregate
-        let rate = CA.nominalSampleRate(newAggregate) ?? 48_000
-        // 512 amostras (~11 ms): folga para o Bluetooth sem estalar quando o Mac está ocupado.
-        CA.setBuffer(newAggregate, frames: 512)
-
-        err = render.makeMixer(sampleRate: rate)
+        let rate = CA.nominalSampleRate(output) ?? 48_000
+        let err = render.makeMixer(sampleRate: rate)
         guard err == noErr else { return fail(L("Não foi possível iniciar o misturador espacial"), err) }
         syncEqualizer(from: EqualizerStore.shared.engine)
         applyHeadTracking()
 
         let render = self.render
-        var newProc: AudioDeviceIOProcID?
-        err = AudioDeviceCreateIOProcIDWithBlock(&newProc, newAggregate, nil) { _, input, inTime, output, outTime in
-            render.recordGap(outTime.pointee.mSampleTime - inTime.pointee.mSampleTime)
-            render.process(input: input, output: output)
-        }
-        guard err == noErr, let newProc else { return fail(L("Não foi possível iniciar o áudio espacial"), err) }
-        procID = newProc
-        err = AudioDeviceStart(newAggregate, newProc)
-        guard err == noErr else { return fail(L("Não foi possível iniciar o áudio espacial"), err) }
+        do {
+            // Só parte dos apps passa pelo equalizador: os demais vêm por um segundo tap.
+            // 512 amostras (~11 ms): folga para o Bluetooth sem estalar quando o Mac está ocupado.
+            pipe = try TapPipe.open(name: "BTPhone Info Spatial",
+                                    processes: parts.mode == .some ? [parts.eq, parts.plain] : [parts.eq],
+                                    device: output, uid: outputUID, frames: 512) { input, output in
+                render.process(input: input, output: output)
+            }
+        } catch TapPipe.Failure.tap(let err) {
+            return fail(L("Não foi possível capturar o som dos apps"), err)
+        } catch TapPipe.Failure.device(let err) {
+            return fail(L("Não foi possível criar a saída do áudio espacial"), err)
+        } catch TapPipe.Failure.start(let err) {
+            return fail(L("Não foi possível iniciar o áudio espacial"), err)
+        } catch { return fail(L("Não foi possível iniciar o áudio espacial"), -1) }
 
         tappedProcesses = targets
-        builtRate = rate
         delayTimer?.invalidate()
         delayTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.updateDelay() }
         }
         #if DEBUG
         render.debugBuilds += 1
-        var ov = AudioObjectPropertyAddress(mSelector: kAudioDeviceProcessorOverload, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-        let r = render
-        AudioObjectAddPropertyListenerBlock(newAggregate, &ov, .main) { _, _ in r.debugOverloads += 1 }
         #endif
         status = .running(output: outputName, apps: Set(targets.compactMap { Self.appID(of: $0) }).count)
         excludedProcessesChanged()
     }
 
     private func updateDelay() {
-        let gap = render.lastGap
-        guard gap > 0, builtRate > 0 else { return }
-        let ms = gap / builtRate * 1000 + render.mixerLatency * 1000
+        guard let delay = pipe?.delayMs else { return }
+        let ms = delay + render.mixerLatency * 1000
         if (ms * 10).rounded() != ((measuredDelayMs ?? -1) * 10).rounded() { measuredDelayMs = ms }
     }
 
@@ -413,30 +362,18 @@ final class SpatialAudio {
 
     private func teardown() {
         // Abaixa o som em ~30 ms antes de parar, para não estalar.
-        if procID != nil, render.unit != nil {
+        if pipe != nil, render.unit != nil {
             render.fadeTarget = 0
             Thread.sleep(forTimeInterval: 0.04)
         }
-        tapDescription = nil
         builtOutputUID = nil
         delayTimer?.invalidate()
         delayTimer = nil
         measuredDelayMs = nil
-        render.recordGap(0)
-        if aggregateID != kAudioObjectUnknown, let procID {
-            AudioDeviceStop(aggregateID, procID)
-            AudioDeviceDestroyIOProcID(aggregateID, procID)
-        }
-        procID = nil
+        pipe?.close()
+        pipe = nil
         render.disposeMixer()
         applyHeadTracking()
-        if aggregateID != kAudioObjectUnknown { AudioHardwareDestroyAggregateDevice(aggregateID) }
-        aggregateID = AudioObjectID(kAudioObjectUnknown)
-        if tapID != kAudioObjectUnknown { AudioHardwareDestroyProcessTap(tapID) }
-        tapID = AudioObjectID(kAudioObjectUnknown)
-        if plainTapID != kAudioObjectUnknown { AudioHardwareDestroyProcessTap(plainTapID) }
-        plainTapID = AudioObjectID(kAudioObjectUnknown)
-        plainDescription = nil
         lastPlain = []
         equalized = .all
         tappedProcesses = []
@@ -668,7 +605,7 @@ final class SpatialRenderState: @unchecked Sendable {
     /// O equalizador aplicado depois do efeito espacial, quando está ligado.
     let eq = EQRenderState()
     var eqEnabled = false
-    /// Dois taps: os canais 0 e 1 são dos apps equalizados e os 2 e 3 dos demais. O filtro
+    /// Dois taps: o primeiro buffer é dos apps equalizados e o segundo, dos demais. O filtro
     /// passa só nos primeiros, antes do misturador. Só muda com o dispositivo parado.
     var splitInput = false
     /// O misturador espacial deixa o som ~2 dB mais alto na média e até ~6 dB nos picos.
@@ -684,9 +621,6 @@ final class SpatialRenderState: @unchecked Sendable {
     private var sampleRate: Float = 48_000
     /// Atraso interno do misturador (segundos), lido ao criá-lo.
     private(set) var mixerLatency = 0.0
-    private let gap = UnsafeMutablePointer<Double>.allocate(capacity: 1)
-    func recordGap(_ frames: Double) { gap.pointee = frames }
-    var lastGap: Double { gap.pointee }
     #if DEBUG
     var debugCalls = 0
     var debugMixPeak: Float = 0      // entrada do misturador com dois taps
@@ -700,13 +634,11 @@ final class SpatialRenderState: @unchecked Sendable {
     var debugLastL: Float = 0
     var debugFrames = Set<Int>()
     var debugBuilds = 0
-    var debugOverloads = 0
     var debugInSq = 0.0, debugOutSq = 0.0
     var debugLSq = 0.0, debugRSq = 0.0
     #endif
 
     init() {
-        gap.initialize(to: 0)
         scratch = AudioBufferList.allocate(maximumBuffers: 2)
         for i in 0..<2 {
             let bytes = Self.maxFrames * MemoryLayout<Float>.size
@@ -920,18 +852,20 @@ final class SpatialRenderState: @unchecked Sendable {
         for b in src { total += Int(b.mNumberChannels) }
         for (i, b) in dest.enumerated() {
             guard let out = b.mData?.assumingMemoryBound(to: Float.self) else { continue }
-            guard total > 0, let (p, stride, n) = channel(min(i, total - 1), in: src) else {
+            guard total > 0, let (p, stride, n) = channel(min(i, (splitInput ? Int(src[0].mNumberChannels) : total) - 1), in: src) else {
                 memset(out, 0, Int(b.mDataByteSize)); continue
             }
             let count = min(n, frames)
             for f in 0..<count { out[f] = p[f * stride] }
             for f in count..<frames { out[f] = 0 }
         }
-        guard splitInput, total >= 4 else { return }
+        guard splitInput, src.count >= 2 else { return }
+        let first = Int(src[0].mNumberChannels), second = Int(src[1].mNumberChannels)
+        guard first > 0, second > 0 else { return }
         if eqEnabled { eq.process(input: UnsafePointer(io), output: io) }
         for (i, b) in dest.enumerated() where i < 2 {
             guard let out = b.mData?.assumingMemoryBound(to: Float.self),
-                  let (p, stride, n) = channel(2 + i, in: src) else { continue }
+                  let (p, stride, n) = channel(first + min(i, second - 1), in: src) else { continue }
             for f in 0..<min(n, frames) { out[f] += p[f * stride] }
         }
         #if DEBUG

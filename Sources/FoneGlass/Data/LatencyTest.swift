@@ -81,79 +81,9 @@ enum LatencyTest {
         return (Int(at), ex > 0 && ey > 0 ? best / sqrt(ex * ey) : 0)
     }
 
-    /// Horários dos cliques na entrada e na saída do equalizador (segundos no relógio host).
-    static func pulses(_ a: String) async {
-        let eq = EqualizerStore.shared, sp = SpatialAudio.shared, r = eq.engine.render
-        let was = (eq.enabled, eq.onlyApps, eq.chosenApps), wasSpatial = sp.enabled
-        var tb = mach_timebase_info_data_t(); mach_timebase_info(&tb)
-        let ticks = 1e9 * Double(tb.denom) / Double(tb.numer)
-        try? await Task.sleep(for: .seconds(2))
-        sp.enabled = false; eq.chosenApps = [a]
-        var log = ""
-        for only in [true, false, true, false] {
-            eq.enabled = false; eq.onlyApps = only; eq.enabled = true
-            try? await Task.sleep(for: .seconds(2))
-            r.debugPulses = []
-            try? await Task.sleep(for: .seconds(5))
-            let rate = eq.engine.currentSampleRate
-            for p in r.debugPulses { log += "\(only ? "app" : "sistema") \(Double(p.0) / ticks + Double(p.2) / rate) \(Double(p.1) / ticks + Double(p.2) / rate)\n" }
-        }
-        eq.enabled = was.0; eq.onlyApps = was.1; eq.chosenApps = was.2; sp.enabled = wasSpatial
-        try? log.write(toFile: NSHomeDirectory() + "/Library/Caches/btphone-pulse-test.txt", atomically: true, encoding: .utf8)
-        NSApp.terminate(nil)
-    }
-
-    private final class Hits: @unchecked Sendable { var list: [(UInt64, UInt64, Int)] = []; var gap = 1_000_000 }
-
-    /// Compara maneiras de montar a captura: só o tap; tap + saída; tap preso à saída.
-    static func variants(_ a: String) async {
-        var tb = mach_timebase_info_data_t(); mach_timebase_info(&tb)
-        let ticks = 1e9 * Double(tb.denom) / Double(tb.numer)
-        try? await Task.sleep(for: .seconds(2))
-        let was = (SpatialAudio.shared.enabled, EqualizerStore.shared.enabled)
-        SpatialAudio.shared.enabled = false; EqualizerStore.shared.enabled = false
-        let out = CA.string(CA.defaultOutputDevice(), kAudioDevicePropertyDeviceUID) ?? ""
-        let procs = SpatialAudio.processes(for: [a])
-        var log = ""
-        for (name, withOutput, bound, drift) in [("so-tap", false, false, false), ("tap+saida", true, false, true), ("tap+saida-sem-drift", true, false, false), ("tap-do-dispositivo", false, true, false), ("tap-do-dispositivo+saida", true, true, false)] {
-            let d = bound ? CATapDescription(processes: procs, deviceUID: out, stream: 0) : CATapDescription(stereoMixdownOfProcesses: procs)
-            d.uuid = UUID(); d.isPrivate = true; d.muteBehavior = .unmuted
-            var tap = AudioObjectID(0), agg = AudioObjectID(0)
-            guard AudioHardwareCreateProcessTap(d, &tap) == noErr else { log += "\(name) falhou\n"; continue }
-            var desc: [String: Any] = [kAudioAggregateDeviceNameKey: "BTPhone Info V", kAudioAggregateDeviceUIDKey: "app.foneglass.v." + UUID().uuidString,
-                kAudioAggregateDeviceIsPrivateKey: true, kAudioAggregateDeviceIsStackedKey: false, kAudioAggregateDeviceTapAutoStartKey: true,
-                kAudioAggregateDeviceTapListKey: [[kAudioSubTapDriftCompensationKey: drift, kAudioSubTapUIDKey: d.uuid.uuidString] as [String: Any]]]
-            if withOutput { desc[kAudioAggregateDeviceMainSubDeviceKey] = out; desc[kAudioAggregateDeviceSubDeviceListKey] = [[kAudioSubDeviceUIDKey: out]] }
-            let hits = Hits()
-            if AudioHardwareCreateAggregateDevice(desc as CFDictionary, &agg) == noErr {
-                let rate = CA.nominalSampleRate(agg) ?? 48_000
-                var proc: AudioDeviceIOProcID?
-                AudioDeviceCreateIOProcIDWithBlock(&proc, agg, nil) { now, input, inTime, _, _ in
-                    let l = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
-                    guard l.count > 0, let p = l[0].mData?.assumingMemoryBound(to: Float.self) else { return }
-                    let c = Int(l[0].mNumberChannels), n = Int(l[0].mDataByteSize) / 4 / max(c, 1)
-                    for f in 0..<n {
-                        if abs(p[f * c]) > 0.03 { if hits.gap > 10_000 { hits.list.append((inTime.pointee.mHostTime, now.pointee.mHostTime, f)) }; hits.gap = 0 } else { hits.gap += 1 }
-                    }
-                }
-                AudioDeviceStart(agg, proc)
-                try? await Task.sleep(for: .seconds(4))
-                if let proc { AudioDeviceStop(agg, proc); AudioDeviceDestroyIOProcID(agg, proc) }
-                AudioHardwareDestroyAggregateDevice(agg)
-                // Segundo valor: o instante em que o app recebeu o clique.
-                for h in hits.list.dropFirst() { log += "\(name) \(Double(h.0) / ticks + Double(h.2) / rate) \(Double(h.1) / ticks)\n" }
-                if hits.list.isEmpty { log += "\(name) sem-cliques\n" }
-            }
-            AudioHardwareDestroyProcessTap(tap)
-        }
-        SpatialAudio.shared.enabled = was.0; EqualizerStore.shared.enabled = was.1
-        try? log.write(toFile: NSHomeDirectory() + "/Library/Caches/btphone-pulse-test.txt", atomically: true, encoding: .utf8)
-        NSApp.terminate(nil)
-    }
-
     static func run(_ a: String, _ b: String) async {
         let eq = EqualizerStore.shared, sp = SpatialAudio.shared
-        let was = (eq.enabled, eq.onlyApps, eq.chosenApps), wasSpatial = sp.enabled, wasBuffer = eq.engine.bufferFrames
+        let was = (eq.enabled, eq.onlyApps, eq.chosenApps), wasSpatial = (sp.enabled, sp.chosenApps), wasBuffer = eq.engine.bufferFrames
         try? await Task.sleep(for: .seconds(2))
         sp.enabled = false
         eq.chosenApps = [a]
@@ -168,13 +98,30 @@ enum LatencyTest {
                     eq.enabled = false; eq.onlyApps = only; eq.enabled = true
                     try? await Task.sleep(for: .seconds(2.5))
                     let r = await capture(a, b)
-                    log += String(format: "buffer pedido %d, em uso %d, volta %d, %@: %@ | medido pelo app: %.1f ms | %@\n", Int(buffer), Int(eq.engine.appliedBufferFrames ?? 0),
-                                  round, only ? "só A" : "sistema", r, eq.engine.measuredDelayMs ?? -1, "\(eq.engine.status)")
+                    log += String(format: "buffer pedido %d, em uso %d, volta %d, %@: %@ | medido pelo app: %.1f ms | direto=%d faltas=%d | %@\n", Int(buffer), Int(eq.engine.appliedBufferFrames ?? 0),
+                                  round, only ? "só A" : "sistema", r, eq.engine.measuredDelayMs ?? -1, eq.engine.pipe?.direct == true ? 1 : 0, eq.engine.pipe?.ring.underruns.load(ordering: .relaxed) ?? -1, "\(eq.engine.status)")
                 }
             }
         }
         eq.engine.bufferFrames = wasBuffer
-        eq.enabled = was.0; eq.onlyApps = was.1; eq.chosenApps = was.2; sp.enabled = wasSpatial
+        // Áudio espacial: sozinho e junto com o equalizador do sistema.
+        sp.chosenApps = [a]
+        for withEQ in [false, true] {
+            eq.enabled = false; eq.onlyApps = false; eq.enabled = withEQ
+            sp.enabled = false; sp.enabled = true
+            try? await Task.sleep(for: .seconds(3))
+            log += "espacial em A, EQ \(withEQ ? "no sistema" : "desligado"): " + (await capture(a, b))
+            log += String(format: " | medido pelo app: espacial %.1f ms, EQ %.1f ms | direto=%d faltas=%d/%d\n", sp.measuredDelayMs ?? -1, eq.engine.measuredDelayMs ?? -1,
+                          sp.pipe?.direct == true ? 1 : 0, sp.pipe?.ring.underruns.load(ordering: .relaxed) ?? -1, eq.engine.pipe?.ring.underruns.load(ordering: .relaxed) ?? -1)
+        }
+        // Um minuto tocando, para contar as vezes em que faltou som.
+        let spRing = sp.pipe?.ring, eqRing = eq.engine.pipe?.ring
+        for s in stride(from: 10, through: 60, by: 10) {
+            try? await Task.sleep(for: .seconds(10))
+            log += "+\(s)s faltas espacial=\(spRing?.underruns.load(ordering: .relaxed) ?? -1) EQ=\(eqRing?.underruns.load(ordering: .relaxed) ?? -1) atraso=\(sp.measuredDelayMs ?? -1)/\(eq.engine.measuredDelayMs ?? -1)\n"
+        }
+        sp.enabled = false; sp.chosenApps = wasSpatial.1
+        eq.enabled = was.0; eq.onlyApps = was.1; eq.chosenApps = was.2; sp.enabled = wasSpatial.0
         try? log.write(toFile: NSHomeDirectory() + "/Library/Caches/btphone-latency-test.txt", atomically: true, encoding: .utf8)
         NSApp.terminate(nil)
     }

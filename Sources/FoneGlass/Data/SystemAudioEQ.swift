@@ -48,15 +48,13 @@ final class SystemAudioEQ {
     private(set) var appliedBufferFrames: UInt32?
     /// Taxa da saída em uso, para converter amostras em milissegundos.
     private(set) var currentSampleRate = 48_000.0
-    /// Atraso real que o equalizador adiciona, medido a cada ciclo de áudio (horário de
-    /// saída menos horário de captura). Inclui o buffer e as margens de segurança da saída.
+    /// Atraso real que o equalizador adiciona: o horário em que cada amostra sai menos o
+    /// horário em que ela sairia sem ele. Medido a cada ciclo de áudio.
     private(set) var measuredDelayMs: Double?
     @ObservationIgnored private var delayTimer: Timer?
 
     @ObservationIgnored let render = EQRenderState()
-    @ObservationIgnored private var tapID = AudioObjectID(kAudioObjectUnknown)
-    @ObservationIgnored private var aggregateID = AudioObjectID(kAudioObjectUnknown)
-    @ObservationIgnored private var procID: AudioDeviceIOProcID?
+    @ObservationIgnored private(set) var pipe: TapPipe?
     @ObservationIgnored private var wanted = false
     @ObservationIgnored private var bands: [EQBand] = []
     @ObservationIgnored private var preamp = 0.0
@@ -66,7 +64,6 @@ final class SystemAudioEQ {
     /// Processos do tap montado: os excluídos (sistema todo) ou os capturados (apps).
     @ObservationIgnored private var builtProcesses: [AudioObjectID] = []
     @ObservationIgnored private var processesTask: Task<Void, Never>?
-    @ObservationIgnored private var tapDescription: CATapDescription?
     /// Avisa quando a taxa da saída muda (pelo BTPhone Info ou pela Configuração de Áudio e MIDI).
     @ObservationIgnored private var rateListener: (device: AudioObjectID, block: AudioObjectPropertyListenerBlock)?
 
@@ -167,70 +164,39 @@ final class SystemAudioEQ {
             status = .waiting
             return
         }
-        let tap = scope == nil ? CATapDescription(stereoGlobalTapButExcludeProcesses: processes)
-                               : CATapDescription(stereoMixdownOfProcesses: processes)
-        tapDescription = tap
-        tap.uuid = UUID()
-        tap.name = "BTPhone Info EQ"
-        tap.isPrivate = true
-        tap.muteBehavior = .mutedWhenTapped
-        var newTap = AudioObjectID(kAudioObjectUnknown)
-        var err = AudioHardwareCreateProcessTap(tap, &newTap)
-        guard err == noErr else { return fail(L("Não foi possível capturar o áudio do sistema"), err) }
-        tapID = newTap
-
-        let description: [String: Any] = [
-            kAudioAggregateDeviceNameKey: "BTPhone Info EQ",
-            kAudioAggregateDeviceUIDKey: "app.foneglass.eq." + UUID().uuidString,
-            kAudioAggregateDeviceMainSubDeviceKey: outputUID,
-            kAudioAggregateDeviceIsPrivateKey: true,
-            kAudioAggregateDeviceIsStackedKey: false,
-            kAudioAggregateDeviceTapAutoStartKey: true,
-            kAudioAggregateDeviceSubDeviceListKey: [[kAudioSubDeviceUIDKey: outputUID]],
-            kAudioAggregateDeviceTapListKey: [[kAudioSubTapDriftCompensationKey: true,
-                                               kAudioSubTapUIDKey: tap.uuid.uuidString]],
-        ]
-        var newAggregate = AudioObjectID(kAudioObjectUnknown)
-        err = AudioHardwareCreateAggregateDevice(description as CFDictionary, &newAggregate)
-        guard err == noErr else { return fail(L("Não foi possível criar a saída do equalizador"), err) }
-        aggregateID = newAggregate
-        // Latência: o filtro em si não atrasa nada (biquads, amostra a amostra); o atraso
-        // vem do buffer do dispositivo agregado (um ciclo de captura + um de saída), que o
-        // usuário escolhe na aba Perfil. Saídas Bluetooth não descem de 256 quadros.
-        sampleRate = CA.nominalSampleRate(newAggregate) ?? 48_000
+        // Latência: o filtro em si não atrasa nada (biquads, amostra a amostra); o atraso vem
+        // da captura e do buffer da saída, que o usuário escolhe na aba Perfil. Saídas
+        // Bluetooth não descem de 256 quadros.
+        sampleRate = CA.nominalSampleRate(output) ?? 48_000
         currentSampleRate = sampleRate
-        applyBuffer()
         render.reset()
         pushCoefficients()
-
         let render = self.render
-        var newProc: AudioDeviceIOProcID?
-        // Sem fila: o bloco roda direto na thread de tempo real do Core Audio, sem um salto a mais.
-        err = AudioDeviceCreateIOProcIDWithBlock(&newProc, newAggregate, nil) { _, input, inTime, output, outTime in
-            render.recordGap(outTime.pointee.mSampleTime - inTime.pointee.mSampleTime)
-            #if DEBUG
-            render.debugFindPulse(input, in: inTime.pointee, out: outTime.pointee)
-            #endif
-            render.process(input: input, output: output)
-        }
-        guard err == noErr, let newProc else { return fail(L("Não foi possível iniciar o equalizador"), err) }
-        procID = newProc
-
-        err = AudioDeviceStart(newAggregate, newProc)
-        guard err == noErr else { return fail(L("Não foi possível iniciar o equalizador"), err) }
+        do {
+            pipe = try TapPipe.open(name: "BTPhone Info EQ", processes: [processes], excluding: scope == nil,
+                                    device: output, uid: outputUID, frames: bufferFrames) { input, output in
+                render.process(input: input, output: output)
+            }
+        } catch TapPipe.Failure.tap(let err) {
+            return fail(L("Não foi possível capturar o áudio do sistema"), err)
+        } catch TapPipe.Failure.device(let err) {
+            return fail(L("Não foi possível criar a saída do equalizador"), err)
+        } catch TapPipe.Failure.start(let err) {
+            return fail(L("Não foi possível iniciar o equalizador"), err)
+        } catch { return fail(L("Não foi possível iniciar o equalizador"), -1) }
+        appliedBufferFrames = pipe?.bufferFrames
         status = runningStatus(output: outputName)
         watchRate(of: output)
         delayTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, self.currentSampleRate > 0 else { return }
-                let gap = self.render.lastGap
-                let ms = gap > 0 ? gap / self.currentSampleRate * 1000 : nil
+                guard let self else { return }
+                let ms = self.pipe?.delayMs
                 if ms.map({ ($0 * 10).rounded() }) != self.measuredDelayMs.map({ ($0 * 10).rounded() }) { self.measuredDelayMs = ms }
             }
         }
 
         #if DEBUG
-        let info = "tap=\(newTap) agg=\(newAggregate) rate=\(sampleRate) perm=\(AudioCapturePermission.preflight())\n"
+        let info = "direto=\(pipe?.direct ?? false) rate=\(sampleRate) perm=\(AudioCapturePermission.preflight())\n"
         try? info.write(toFile: NSHomeDirectory() + "/Library/Caches/btphone-eq.txt", atomically: true, encoding: .utf8)
         Task { @MainActor [render] in
             for _ in 0..<20 {
@@ -245,8 +211,9 @@ final class SystemAudioEQ {
 
     /// Aplica o buffer escolhido ao dispositivo do equalizador (também com ele tocando).
     private func applyBuffer() {
-        guard aggregateID != kAudioObjectUnknown else { appliedBufferFrames = nil; return }
-        appliedBufferFrames = CA.setBuffer(aggregateID, frames: bufferFrames)
+        guard let pipe else { appliedBufferFrames = nil; return }
+        pipe.setBuffer(bufferFrames)
+        appliedBufferFrames = pipe.bufferFrames
     }
 
     private func fail(_ message: String, _ err: OSStatus) {
@@ -260,21 +227,12 @@ final class SystemAudioEQ {
             AudioObjectRemovePropertyListenerBlock(device, &address, .main, block)
             rateListener = nil
         }
-        if aggregateID != kAudioObjectUnknown, let procID {
-            AudioDeviceStop(aggregateID, procID)
-            AudioDeviceDestroyIOProcID(aggregateID, procID)
-        }
-        procID = nil
+        pipe?.close()
+        pipe = nil
         delayTimer?.invalidate()
         delayTimer = nil
         measuredDelayMs = nil
-        render.recordGap(0)
-        if aggregateID != kAudioObjectUnknown { AudioHardwareDestroyAggregateDevice(aggregateID) }
-        aggregateID = AudioObjectID(kAudioObjectUnknown)
         appliedBufferFrames = nil
-        if tapID != kAudioObjectUnknown { AudioHardwareDestroyProcessTap(tapID) }
-        tapID = AudioObjectID(kAudioObjectUnknown)
-        tapDescription = nil
     }
 
     private func pushCoefficients() {
@@ -294,9 +252,8 @@ final class SystemAudioEQ {
         dlog("eq processes \(builtProcesses) -> \(now)")
         // Rodando: só troca a lista, sem desmontar (sem corte e sem o som tocar em dobro
         // enquanto remonta).
-        if tapID != kAudioObjectUnknown, let tapDescription {
-            tapDescription.processes = now
-            if CA.updateTap(tapID, tapDescription) {
+        if let pipe {
+            if pipe.update([now]) {
                 builtProcesses = now
                 dlog("eq updateTap ok")
                 if scope != nil {
@@ -384,11 +341,6 @@ final class EQRenderState: @unchecked Sendable {
     }
 
     private let shared = OSAllocatedUnfairLock(initialState: Shared())
-    /// Último atraso medido (em quadros). Escrito pela thread de áudio, lido pela principal;
-    /// um Double alinhado, então a leitura nunca vê um valor pela metade.
-    private let gap = UnsafeMutablePointer<Double>.allocate(capacity: 1)
-    func recordGap(_ frames: Double) { gap.pointee = frames }
-    var lastGap: Double { gap.pointee }
     // Só a thread de áudio mexe nestes.
     private let active = UnsafeMutablePointer<Float>.allocate(capacity: EQRenderState.maxBands * 5)
     private let state = UnsafeMutablePointer<Float>.allocate(capacity: EQRenderState.maxChannels * EQRenderState.maxBands * 2)
@@ -399,29 +351,14 @@ final class EQRenderState: @unchecked Sendable {
     #if DEBUG
     var debugCalls = 0, debugInChannels = 0, debugOutChannels = 0
     var debugInPeak: Float = 0, debugOutPeak: Float = 0, debugFrames = 0
-    /// Cliques achados na captura: horário (host) de captura e de saída, em ciclos.
-    var debugPulses: [(UInt64, UInt64, Int)] = []
-    var debugPulseGap = 1_000_000
-    func debugFindPulse(_ input: UnsafePointer<AudioBufferList>, in inTime: AudioTimeStamp, out: AudioTimeStamp) {
-        let list = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
-        guard let (p, s, n) = channel(0, in: list) else { return }
-        for f in 0..<n {
-            if abs(p[f * s]) > 0.03 {
-                if debugPulseGap > 10_000 { debugPulses.append((inTime.mHostTime, out.mHostTime, f)) }
-                debugPulseGap = 0
-            } else { debugPulseGap += 1 }
-        }
-    }
     #endif
 
     init() {
-        gap.initialize(to: 0)
         active.initialize(repeating: 0, count: Self.maxBands * 5)
         state.initialize(repeating: 0, count: Self.maxChannels * Self.maxBands * 2)
     }
 
     deinit {
-        gap.deallocate()
         active.deallocate()
         state.deallocate()
     }
@@ -565,6 +502,34 @@ enum AudioCapturePermission {
 // MARK: - Auxiliares do Core Audio
 
 enum CA {
+    /// Quantas correntes de áudio a saída tem (quase sempre uma).
+    static func streamCount(_ device: AudioObjectID) -> Int {
+        streams(device).count
+    }
+
+    private static func streams(_ device: AudioObjectID) -> [AudioObjectID] {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreams,
+                                                 mScope: kAudioObjectPropertyScopeOutput,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(device, &address, 0, nil, &size) == noErr, size > 0 else { return [] }
+        var list = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+        guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &list) == noErr else { return [] }
+        return list
+    }
+
+    /// Latência da saída (dispositivo + corrente), em quadros.
+    static func outputLatencyFrames(_ device: AudioObjectID) -> UInt32 {
+        func read(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope) -> UInt32 {
+            var address = AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
+            var value: UInt32 = 0
+            var size = UInt32(MemoryLayout<UInt32>.size)
+            return AudioObjectGetPropertyData(object, &address, 0, nil, &size, &value) == noErr ? value : 0
+        }
+        return read(device, kAudioDevicePropertyLatency, kAudioObjectPropertyScopeOutput)
+            + (streams(device).first.map { read($0, kAudioStreamPropertyLatency, kAudioObjectPropertyScopeGlobal) } ?? 0)
+    }
+
     /// Troca a descrição (a lista de processos) de um tap que já está rodando, sem cortar
     /// o som. false = o sistema recusou; aí é preciso recriar o tap.
     static func updateTap(_ tap: AudioObjectID, _ description: CATapDescription) -> Bool {

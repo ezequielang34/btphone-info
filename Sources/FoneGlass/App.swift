@@ -114,7 +114,7 @@ struct FoneGlassApp: App {
                     if s == 6 { sp.chosenApps.insert("com.hnc.Discord"); log += "+ Discord\n" }
                     if s == 10 { sp.chosenApps.remove("com.hnc.Discord"); log += "- Discord\n" }
                     let r = sp.render
-                    log += String(format: "t=%2ds calls=%d in=%.3f out=%.3f err=%d ciclo=%.2f/%.2fms frames=%@ difTam=%d salto=%.3f montagens=%d sobrecargas=%d tapped=%@ %@\n", s, r.debugCalls, r.debugInPeak, r.debugOutPeak, r.debugRenderError, r.debugMaxCycle, r.debugBudget, "\(r.debugFrames.sorted())", r.debugFrameMismatch, r.debugMaxJump, r.debugBuilds, r.debugOverloads, "\(sp.tappedProcesses)", "\(sp.status)")
+                    log += String(format: "t=%2ds calls=%d in=%.3f out=%.3f err=%d ciclo=%.2f/%.2fms frames=%@ difTam=%d salto=%.3f montagens=%d tapped=%@ %@\n", s, r.debugCalls, r.debugInPeak, r.debugOutPeak, r.debugRenderError, r.debugMaxCycle, r.debugBudget, "\(r.debugFrames.sorted())", r.debugFrameMismatch, r.debugMaxJump, r.debugBuilds, "\(sp.tappedProcesses)", "\(sp.status)")
                     log += String(format: "      RMS ganho=%.2fx (%.1f dB)\n", sqrt(r.debugOutSq / max(r.debugInSq, 1e-12)), 10 * log10(r.debugOutSq / max(r.debugInSq, 1e-12)))
                     r.debugInSq = 0; r.debugOutSq = 0
                     r.debugInPeak = 0; r.debugOutPeak = 0; r.debugMaxCycle = 0; r.debugMaxJump = 0; r.debugFrames = []
@@ -205,7 +205,7 @@ struct FoneGlassApp: App {
         if let i = CommandLine.arguments.firstIndex(of: "--test-eqlatency"), i + 2 < CommandLine.arguments.count {
             let a = CommandLine.arguments[i + 1], b = CommandLine.arguments[i + 2]
             Task { @MainActor in
-                if b == "variants" { await LatencyTest.variants(a) } else if b == "pulses" { await LatencyTest.pulses(a) } else { await LatencyTest.run(a, b) }
+                await LatencyTest.run(a, b)
             }
         }
         if CommandLine.arguments.contains("--test-sign") {
