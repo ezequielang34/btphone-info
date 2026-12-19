@@ -208,6 +208,9 @@ final class SystemAudioEQ {
         // Sem fila: o bloco roda direto na thread de tempo real do Core Audio, sem um salto a mais.
         err = AudioDeviceCreateIOProcIDWithBlock(&newProc, newAggregate, nil) { _, input, inTime, output, outTime in
             render.recordGap(outTime.pointee.mSampleTime - inTime.pointee.mSampleTime)
+            #if DEBUG
+            render.debugFindPulse(input, in: inTime.pointee, out: outTime.pointee)
+            #endif
             render.process(input: input, output: output)
         }
         guard err == noErr, let newProc else { return fail(L("Não foi possível iniciar o equalizador"), err) }
@@ -396,6 +399,19 @@ final class EQRenderState: @unchecked Sendable {
     #if DEBUG
     var debugCalls = 0, debugInChannels = 0, debugOutChannels = 0
     var debugInPeak: Float = 0, debugOutPeak: Float = 0, debugFrames = 0
+    /// Cliques achados na captura: horário (host) de captura e de saída, em ciclos.
+    var debugPulses: [(UInt64, UInt64, Int)] = []
+    var debugPulseGap = 1_000_000
+    func debugFindPulse(_ input: UnsafePointer<AudioBufferList>, in inTime: AudioTimeStamp, out: AudioTimeStamp) {
+        let list = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
+        guard let (p, s, n) = channel(0, in: list) else { return }
+        for f in 0..<n {
+            if abs(p[f * s]) > 0.03 {
+                if debugPulseGap > 10_000 { debugPulses.append((inTime.mHostTime, out.mHostTime, f)) }
+                debugPulseGap = 0
+            } else { debugPulseGap += 1 }
+        }
+    }
     #endif
 
     init() {

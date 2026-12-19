@@ -202,6 +202,12 @@ struct FoneGlassApp: App {
                 NSApp.terminate(nil)
             }
         }
+        if let i = CommandLine.arguments.firstIndex(of: "--test-eqlatency"), i + 2 < CommandLine.arguments.count {
+            let a = CommandLine.arguments[i + 1], b = CommandLine.arguments[i + 2]
+            Task { @MainActor in
+                if b == "variants" { await LatencyTest.variants(a) } else if b == "pulses" { await LatencyTest.pulses(a) } else { await LatencyTest.run(a, b) }
+            }
+        }
         if CommandLine.arguments.contains("--test-sign") {
             // Diagnóstico: cabeça virada para um lado (sem sensor), mede esquerdo × direito.
             Task { @MainActor in
