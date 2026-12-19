@@ -204,7 +204,7 @@ footer a{color:var(--soft)}
 <section class="hero">
   <div class="wrap">
     <div>
-      <div class="app-id"><img src="img/icon.png" alt="Ícone do BTPhone Info"><div><b>BTPhone Info</b><span data-i="hero.tag">Para macOS · versão 1.2.0</span></div></div>
+      <div class="app-id"><img src="img/icon.png" alt="Ícone do BTPhone Info"><div><b>BTPhone Info</b><span data-i="hero.tag">Para macOS · versão 1.2.1</span></div></div>
       <h1 data-i="hero.title">Tudo o que o macOS esconde sobre seus fones.</h1>
       <p class="lead" data-i="hero.lead">Codec, bitrate real, bateria de cada parte, sinal e modo de ruído, num app nativo feito com o Liquid Glass do macOS 26.</p>
       <div class="cta">
@@ -242,13 +242,14 @@ footer a{color:var(--soft)}
   <div class="wrap split">
     <div class="shot glass"><img data-shot="equalizer" src="img/equalizer-pt.png" alt="Aba Equalizador com a curva de resposta e as 30 bandas" data-ia="alt.eq"></div>
     <div>
-      <h2 data-i="eq.title">Um equalizador para todo o som do Mac.</h2>
+      <h2 data-i="eq.title">Um equalizador para o Mac todo, ou só para os apps que você escolher.</h2>
       <p class="lead" data-i="eq.lead">Ajuste uma vez para cada fone: quando a saída de som muda, o perfil certo entra sozinho.</p>
       <ul class="ticks">
         <li data-i="eq.t1">30 bandas de 1/3 de oitava, de 25 Hz a 20 kHz, com pico, low shelf e high shelf</li>
         <li data-i="eq.t2">Curva de resposta que você arrasta, pré-ganho e 11 predefinições</li>
         <li data-i="eq.t3">Importa os arquivos ParametricEQ do AutoEq, feitos para cada modelo de fone</li>
-        <li data-i="eq.t4">Mostra o atraso que ele acrescenta, medido a cada ciclo de áudio</li>
+        <li data-i="eq.t5">Vale para o sistema todo ou só para os apps marcados, e cada fone guarda a sua escolha</li>
+        <li data-i="eq.t4">Acrescenta pouco atraso (cerca de 15 ms no fone Bluetooth testado) e mostra o valor, medido a cada ciclo de áudio</li>
       </ul>
     </div>
   </div>
@@ -351,7 +352,7 @@ footer a{color:var(--soft)}
 const I = {
   en: {
     "nav.features":"Features","nav.screens":"Screens","nav.install":"Install","nav.privacy":"Privacy","nav.download":"Download",
-    "hero.tag":"For macOS · version 1.2.0",
+    "hero.tag":"For macOS · version 1.2.1",
     "hero.title":"Everything macOS hides about your headphones.",
     "hero.lead":"Codec, actual bitrate, battery for each part, signal and noise mode, in a native app built with the Liquid Glass of macOS 26.",
     "hero.download":"Download for Mac","hero.github":"Code on GitHub",
@@ -359,12 +360,13 @@ const I = {
     "fact.eq":"bands in the parametric equalizer","fact.battery":"AirPods batteries: left, right and case","fact.refresh":"between one headphone reading and the next","fact.data":"pieces of your data sent off your Mac",
     "feat.title":"What System Settings doesn't show.",
     "feat.lead":"macOS knows a lot about your headphones but keeps most of it in diagnostics. BTPhone Info reads it and shows it in a way you can understand.",
-    "eq.title":"An equalizer for all of your Mac's sound.",
+    "eq.title":"An equalizer for your whole Mac, or only for the apps you choose.",
     "eq.lead":"Tune it once per headphone: when the sound output changes, the right profile comes on by itself.",
     "eq.t1":"30 third-octave bands from 25 Hz to 20 kHz, with peak, low shelf and high shelf",
     "eq.t2":"A response curve you can drag, preamp and 11 presets",
     "eq.t3":"Imports AutoEq ParametricEQ files, made for each headphone model",
-    "eq.t4":"Shows the delay it adds, measured on every audio cycle",
+    "eq.t5":"Applies to the whole system or only to the apps you check, and each headphone remembers its choice",
+    "eq.t4":"Adds little delay (about 15 ms on the Bluetooth headphones tested) and shows the value, measured on every audio cycle",
     "sp.title":"Spatial audio in any app.",
     "sp.lead":"macOS only offers spatial audio in Apple Music and a few apps. Here you choose: Spotify, your browser, Discord, whatever is playing.",
     "sp.t1":"Sound from the apps you check goes through Apple's own spatial audio and back to your headphones",
@@ -394,7 +396,7 @@ const I = {
   },
   es: {
     "nav.features":"Funciones","nav.screens":"Pantallas","nav.install":"Instalar","nav.privacy":"Privacidad","nav.download":"Descargar",
-    "hero.tag":"Para macOS · versión 1.2.0",
+    "hero.tag":"Para macOS · versión 1.2.1",
     "hero.title":"Todo lo que macOS esconde sobre tus auriculares.",
     "hero.lead":"Códec, bitrate real, batería de cada parte, señal y modo de ruido, en una app nativa hecha con el Liquid Glass de macOS 26.",
     "hero.download":"Descargar para Mac","hero.github":"Código en GitHub",
@@ -402,12 +404,13 @@ const I = {
     "fact.eq":"bandas en el ecualizador paramétrico","fact.battery":"baterías en los AirPods: izquierdo, derecho y estuche","fact.refresh":"entre una lectura del auricular y la siguiente","fact.data":"datos tuyos enviados fuera del Mac",
     "feat.title":"Lo que los Ajustes del Sistema no muestran.",
     "feat.lead":"macOS sabe mucho de tus auriculares, pero guarda casi todo en el diagnóstico. BTPhone Info lo lee y lo muestra de una forma que se entiende.",
-    "eq.title":"Un ecualizador para todo el sonido del Mac.",
+    "eq.title":"Un ecualizador para todo el Mac, o solo para las apps que elijas.",
     "eq.lead":"Ajústalo una vez por auricular: cuando cambia la salida de sonido, el perfil correcto entra solo.",
     "eq.t1":"30 bandas de 1/3 de octava, de 25 Hz a 20 kHz, con pico, low shelf y high shelf",
     "eq.t2":"Curva de respuesta que puedes arrastrar, preamplificación y 11 preajustes",
     "eq.t3":"Importa los archivos ParametricEQ de AutoEq, hechos para cada modelo de auricular",
-    "eq.t4":"Muestra el retardo que añade, medido en cada ciclo de audio",
+    "eq.t5":"Vale para todo el sistema o solo para las apps marcadas, y cada auricular guarda su elección",
+    "eq.t4":"Añade poco retardo (unos 15 ms en los auriculares Bluetooth probados) y muestra el valor, medido en cada ciclo de audio",
     "sp.title":"Audio espacial en cualquier app.",
     "sp.lead":"macOS solo ofrece audio espacial en Apple Music y en pocas apps. Aquí eliges tú: Spotify, el navegador, Discord, lo que esté sonando.",
     "sp.t1":"El sonido de las apps marcadas pasa por el audio espacial de la propia Apple y vuelve a los auriculares",
@@ -453,7 +456,7 @@ const feats = {
     ["wave","#ff375f","Áudio de verdade","Codec em uso (AAC, SBC, aptX…), bitrate real em kbps, taxa, formato, perfil e latência de saída."],
     ["signal","#0a84ff","Conexão","RSSI, relação sinal/ruído, piso de ruído, retransmissões e banda, com gráfico ao vivo."],
     ["ear","#5e5ce6","Controle de ruído","Cancelamento, Transparência e Adaptativo dos AirPods, num clique."],
-    ["sliders","#2cc6e0","Equalizador","30 bandas para todo o som do Mac, com um perfil para cada saída."],
+    ["sliders","#2cc6e0","Equalizador","30 bandas para o Mac todo ou só para os apps escolhidos, com um perfil para cada saída."],
     ["cable","#ff9f0a","Fones com fio","P2 e USB ao lado dos Bluetooth, com escolha de taxa de amostragem e bits."],
     ["bell","#bf5af2","Avisos","Pop-ups de conexão, volume e música, só para apps de música."],
     ["menubar","#64d2ff","Barra de menus","O fone que está tocando, a saída de som e os controles, sem abrir a janela."]
@@ -463,7 +466,7 @@ const feats = {
     ["wave","#ff375f","Real audio details","Codec in use (AAC, SBC, aptX…), actual bitrate in kbps, sample rate, format, profile and output latency."],
     ["signal","#0a84ff","Connection","RSSI, signal-to-noise, noise floor, retransmissions and band, with a live chart."],
     ["ear","#5e5ce6","Noise control","AirPods Noise Cancellation, Transparency and Adaptive, in one click."],
-    ["sliders","#2cc6e0","Equalizer","30 bands for all of your Mac's sound, with a profile for each output."],
+    ["sliders","#2cc6e0","Equalizer","30 bands for the whole Mac or only the apps you choose, with a profile for each output."],
     ["cable","#ff9f0a","Wired headphones","3.5 mm and USB next to Bluetooth, with a sample rate and bit depth picker."],
     ["bell","#bf5af2","Alerts","Connection, volume and music pop-ups, for music apps only."],
     ["menubar","#64d2ff","Menu bar","The headphones playing, the sound output and the controls, without opening the window."]
@@ -473,7 +476,7 @@ const feats = {
     ["wave","#ff375f","Audio de verdad","Códec en uso (AAC, SBC, aptX…), bitrate real en kbps, frecuencia, formato, perfil y latencia de salida."],
     ["signal","#0a84ff","Conexión","RSSI, relación señal/ruido, piso de ruido, retransmisiones y banda, con gráfico en vivo."],
     ["ear","#5e5ce6","Control de ruido","Cancelación, Transparencia y Adaptativo de los AirPods, en un clic."],
-    ["sliders","#2cc6e0","Ecualizador","30 bandas para todo el sonido del Mac, con un perfil para cada salida."],
+    ["sliders","#2cc6e0","Ecualizador","30 bandas para todo el Mac o solo para las apps elegidas, con un perfil para cada salida."],
     ["cable","#ff9f0a","Auriculares con cable","Jack de 3,5 mm y USB junto a los Bluetooth, con elección de frecuencia y bits."],
     ["bell","#bf5af2","Avisos","Ventanas de conexión, volumen y música, solo para apps de música."],
     ["menubar","#64d2ff","Barra de menús","El auricular que suena, la salida de sonido y los controles, sin abrir la ventana."]
