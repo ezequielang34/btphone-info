@@ -7,6 +7,7 @@ struct EqualizerView: View {
         ScrollView {
             VStack(spacing: 18) {
                 EQStatusCard()
+                EQScopeCard()
                 EQProfileCard()
                 EQCurveCard()
                 EQBandsCard()
@@ -16,6 +17,8 @@ struct EqualizerView: View {
             .frame(maxWidth: 1100)
             .frame(maxWidth: .infinity)
         }
+        .onAppear { eq.setListVisible(true) }
+        .onDisappear { eq.setListVisible(false) }
         .alert(L("Salvar perfil"), isPresented: $eq.namingProfile) {
             TextField(L("Nome do perfil"), text: $eq.profileName)
             Button(L("Salvar")) { eq.saveAs() }
@@ -121,7 +124,7 @@ private struct EQStatusCard: View {
                 }
                 .buttonStyle(.glass)
             }
-            Text(L("Cada dispositivo tem o seu equalizador (ligado ou não, perfil e ajustes). Ao trocar a saída do Mac, o app aplica os ajustes do novo dispositivo a todo o som. Na primeira vez, o macOS pede a permissão de Gravação de Áudio do Sistema: o som só passa pelos filtros e volta para o fone, nada é gravado."))
+            Text(L("Cada dispositivo tem o seu equalizador (ligado ou não, perfil e ajustes). Ao trocar a saída do Mac, o app aplica os ajustes do novo dispositivo. Na primeira vez, o macOS pede a permissão de Gravação de Áudio do Sistema: o som só passa pelos filtros e volta para o fone, nada é gravado."))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -151,12 +154,56 @@ private struct EQStatusCard: View {
         case .denied:
             Label(L("Sem permissão. Ative o BTPhone Info em Privacidade e Segurança › Gravação de Tela e Áudio do Sistema."), systemImage: "exclamationmark.triangle.fill")
                 .foregroundStyle(.orange)
-        case .running(let output):
-            Label(L("Aplicando em: %@", output), systemImage: "checkmark.circle.fill")
+        case .waiting:
+            Label(EqualizerStore.shared.chosenApps.isEmpty
+                  ? L("Ligado. Escolha abaixo os apps que devem passar pelo equalizador.")
+                  : L("Ligado. Esperando um dos apps escolhidos tocar algum som."), systemImage: "hourglass")
+                .foregroundStyle(.secondary)
+        case .running(let output, let apps):
+            Label(apps == nil ? L("Aplicando em: %@", output)
+                  : apps == 1 ? L("Equalizando 1 app em %@.", output)
+                  : L("Equalizando %@ apps em %@.", String(apps ?? 0), output), systemImage: "checkmark.circle.fill")
                 .foregroundStyle(.green)
         case .failed(let message):
             Label(message, systemImage: "xmark.octagon.fill")
                 .foregroundStyle(.red)
+        }
+    }
+}
+
+// MARK: - Sistema todo ou apps escolhidos
+
+private struct EQScopeCard: View {
+    var body: some View {
+        @Bindable var eq = EqualizerStore.shared
+        GlassCard(title: L("Onde aplicar"), symbol: "square.stack.3d.up", tint: .blue) {
+            Picker(L("Onde aplicar"), selection: $eq.onlyApps) {
+                Text(L("Sistema todo")).tag(false)
+                Text(L("Só nos apps escolhidos")).tag(true)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            Text(eq.onlyApps
+                 ? L("Marque os apps que devem passar pelo equalizador; os outros tocam sem alteração. A lista mostra os apps que estão tocando som ou tocaram há pouco; os que você marcou ficam guardados.")
+                 : L("O equalizador vale para todo o som do Mac."))
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if eq.onlyApps {
+                if eq.apps.isEmpty {
+                    Label(L("Nenhum app tocando som agora. Dê play em algo e ele aparece aqui."), systemImage: "speaker.slash")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .padding(.vertical, 6)
+                } else {
+                    VStack(spacing: 2) {
+                        ForEach(eq.apps) { app in
+                            AudioAppRow(app: app, chosen: eq.chosenApps.contains(app.id)) { eq.toggleApp(app.id) }
+                        }
+                    }
+                }
+            }
         }
     }
 }

@@ -340,7 +340,7 @@ private struct SpatialAppsCard: View {
             } else {
                 VStack(spacing: 2) {
                     ForEach(spatial.apps) { app in
-                        SpatialAppRow(app: app, chosen: spatial.chosenApps.contains(app.id)) {
+                        AudioAppRow(app: app, chosen: spatial.chosenApps.contains(app.id)) {
                             spatial.toggle(app.id)
                         }
                     }
@@ -355,7 +355,8 @@ private struct SpatialAppsCard: View {
     }
 }
 
-private struct SpatialAppRow: View {
+/// Um app na lista de escolha (áudio espacial e equalizador).
+struct AudioAppRow: View {
     let app: SpatialAudio.AudioApp
     let chosen: Bool
     let action: () -> Void

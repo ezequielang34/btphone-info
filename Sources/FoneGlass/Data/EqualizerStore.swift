@@ -12,6 +12,13 @@ struct DeviceEQ: Codable, Equatable {
     var profileID: String
     var preamp: Double
     var bands: [EQBand]
+    /// Só nos apps escolhidos (nil ou false = o sistema todo). Opcionais: os ajustes
+    /// salvos por versões anteriores não têm estes campos.
+    var onlyApps: Bool?
+    var apps: [String]?
+
+    /// O que o motor usa: nil = o sistema todo.
+    var scope: Set<String>? { onlyApps == true ? Set(apps ?? []) : nil }
 }
 
 /// Estado do equalizador. Cada saída (fone, alto-falante, monitor) tem o seu:
@@ -36,6 +43,28 @@ final class EqualizerStore {
             syncEngine()
         }
     }
+    /// Onde o equalizador do dispositivo em edição atua: false = no sistema todo;
+    /// true = só nos apps de `chosenApps`.
+    var onlyApps = false {
+        didSet {
+            guard onlyApps != oldValue, !applying else { return }
+            persistEditing()
+            syncEngine()
+        }
+    }
+    /// Apps escolhidos (identificadores de bundle). Ficam guardados mesmo no modo do sistema todo.
+    var chosenApps: Set<String> = [] {
+        didSet {
+            guard chosenApps != oldValue, !applying else { return }
+            persistEditing()
+            refreshApps()
+            syncEngine()
+        }
+    }
+    /// Apps com som agora e os escolhidos, para a lista da aba.
+    private(set) var apps: [SpatialAudio.AudioApp] = []
+    @ObservationIgnored private var appsTimer: Timer?
+
     var selectedBand = 0
     var draggingBand: Int?
 
@@ -152,7 +181,10 @@ final class EqualizerStore {
         if let b = state?.bands, b.count == EQ.bandCount { bands = b } else { bands = flat.bands }
         preamp = state?.preamp ?? flat.preamp
         enabled = state?.enabled ?? false
+        onlyApps = state?.onlyApps ?? false
+        chosenApps = Set(state?.apps ?? [])
         applying = false
+        if appsTimer != nil { refreshApps() }
         selectedBand = 0
     }
 
@@ -163,7 +195,8 @@ final class EqualizerStore {
         let name = info?.name ?? devices[editingKey]?.name ?? editingKey
         let symbol = info?.symbol ?? devices[editingKey]?.symbol ?? "speaker.wave.2"
         let state = DeviceEQ(name: name, symbol: symbol, enabled: enabled, profileID: currentProfileID,
-                             preamp: preamp, bands: bands)
+                             preamp: preamp, bands: bands,
+                             onlyApps: onlyApps, apps: chosenApps.sorted())
         guard devices[editingKey] != state else { return }
         devices[editingKey] = state
         persistDevices()
@@ -173,10 +206,32 @@ final class EqualizerStore {
     private func syncEngine() {
         guard let outputKey, let state = devices[outputKey], state.enabled else {
             if engine.isActive { engine.stop() }
+            engine.setScope(outputKey.flatMap { devices[$0] }?.scope)
             return
         }
+        engine.setScope(state.scope)
         engine.update(bands: state.bands, preamp: state.preamp)
         if !engine.isActive { engine.start() }
+    }
+
+    func toggleApp(_ app: String) {
+        if chosenApps.contains(app) { chosenApps.remove(app) } else { chosenApps.insert(app) }
+    }
+
+    /// Lista os apps com som de tempo em tempo enquanto a aba está aberta.
+    func setListVisible(_ visible: Bool) {
+        appsTimer?.invalidate()
+        appsTimer = nil
+        guard visible else { return }
+        refreshApps()
+        appsTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshApps() }
+        }
+    }
+
+    private func refreshApps() {
+        let list = SpatialAudio.audioApps(including: chosenApps)
+        if list != apps { apps = list }
     }
 
     private func outputChanged() {

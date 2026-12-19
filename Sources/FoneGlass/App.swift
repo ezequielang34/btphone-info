@@ -68,6 +68,16 @@ struct FoneGlassApp: App {
                 if let air = store.devices.first(where: { $0.name.contains("HD-II") && $0.isConnected }) { store.selectedID = air.id }
                 switch shot {
                 case "equalizer": AppSettings.shared.mainTab = .equalizer
+                case "equalizer-apps":
+                    // Mostra a escolha de apps por alguns segundos e volta como estava.
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .seconds(3))
+                        AppSettings.shared.mainTab = .equalizer
+                        let eq = EqualizerStore.shared, was = (eq.onlyApps, eq.chosenApps)
+                        eq.onlyApps = true; eq.chosenApps = ["com.spotify.client"]
+                        try? await Task.sleep(for: .seconds(10))
+                        eq.onlyApps = was.0; eq.chosenApps = was.1
+                    }
                 case "spatial":
                     AppSettings.shared.mainTab = .spatial
                     // A seleção da barra lateral pode mudar logo depois e voltar para Fones.
@@ -149,6 +159,46 @@ struct FoneGlassApp: App {
                 sp.headTracking = wasHT
                 sp.enabled = wasOn
                 try? log.write(toFile: NSHomeDirectory() + "/Library/Caches/btphone-toggle-test.txt", atomically: true, encoding: .utf8)
+                NSApp.terminate(nil)
+            }
+        }
+        if let i = CommandLine.arguments.firstIndex(of: "--test-eqapps"), i + 2 < CommandLine.arguments.count {
+            // Diagnóstico: equalizador só em alguns apps. Recebe dois apps que já estão tocando
+            // e mede o pico do que cada captura recebe e devolve. Termina como estava.
+            let a = CommandLine.arguments[i + 1], b = CommandLine.arguments[i + 2]
+            Task { @MainActor in
+                let eq = EqualizerStore.shared, sp = SpatialAudio.shared, r = eq.engine.render
+                let was = (eq.enabled, eq.onlyApps, eq.chosenApps, eq.preamp), wasSp = (sp.enabled, sp.chosenApps, sp.headTracking)
+                var log = ""
+                @MainActor func measure(_ name: String) async {
+                    try? await Task.sleep(for: .seconds(1.5))
+                    r.debugInPeak = 0; r.debugOutPeak = 0
+                    sp.render.debugInPeak = 0; sp.render.debugMixPeak = 0; sp.render.debugOutSq = 0; sp.render.debugInSq = 0
+                    try? await Task.sleep(for: .seconds(1))
+                    log += String(format: "%@: EQ in=%.4f out=%.4f | espacial in=%.4f mistura=%.4f ganho final=%.1f dB eq=%d dois=%d | %@ | %@\n", name, r.debugInPeak, r.debugOutPeak,
+                                  sp.render.debugInPeak, sp.render.debugMixPeak, 10 * log10(max(sp.render.debugOutSq, 1e-12) / max(sp.render.debugInSq, 1e-12)), sp.render.eqEnabled ? 1 : 0, sp.render.splitInput ? 1 : 0, "\(eq.engine.status)", "\(sp.status)")
+                }
+                try? await Task.sleep(for: .seconds(2))
+                sp.enabled = false; sp.headTracking = false
+                eq.preamp = -20
+                eq.chosenApps = []; eq.onlyApps = true; eq.enabled = true
+                await measure("nenhum app")
+                eq.chosenApps = [a]; await measure("só A")
+                if CommandLine.arguments.contains("--late") {
+                    // Espera o app A abrir e fechar por fora do teste.
+                    for n in 1...5 { try? await Task.sleep(for: .seconds(1)); await measure("A abrindo e fechando \(n)") }
+                }
+                eq.chosenApps = [b]; await measure("só B")
+                eq.chosenApps = [a, b]; await measure("A e B")
+                eq.chosenApps = [a]; sp.chosenApps = [a, b]; sp.enabled = true; await measure("espacial A+B, EQ em A")
+                eq.chosenApps = [b]; await measure("espacial A+B, EQ em B")
+                eq.chosenApps = []; await measure("espacial A+B, EQ em nenhum")
+                eq.chosenApps = [a, b]; await measure("espacial A+B, EQ nos dois")
+                sp.chosenApps = [b]; eq.chosenApps = [a]; await measure("espacial B, EQ em A")
+                sp.enabled = false; eq.onlyApps = false; await measure("sistema todo")
+                sp.chosenApps = wasSp.1; sp.headTracking = wasSp.2; sp.enabled = wasSp.0
+                eq.enabled = was.0; eq.onlyApps = was.1; eq.chosenApps = was.2; eq.preamp = was.3
+                try? log.write(toFile: NSHomeDirectory() + "/Library/Caches/btphone-eqapps-test.txt", atomically: true, encoding: .utf8)
                 NSApp.terminate(nil)
             }
         }

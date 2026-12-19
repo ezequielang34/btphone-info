@@ -187,6 +187,10 @@ final class SpatialAudio {
     @ObservationIgnored private var appsTimer: Timer?
     @ObservationIgnored private var lastTargets: [AudioObjectID] = []
     @ObservationIgnored private var tapDescription: CATapDescription?
+    // Segundo tap: os apps que não passam pelo equalizador, quando só parte deles passa.
+    @ObservationIgnored private var plainTapID = AudioObjectID(kAudioObjectUnknown)
+    @ObservationIgnored private var plainDescription: CATapDescription?
+    @ObservationIgnored private var lastPlain: [AudioObjectID] = []
     @ObservationIgnored private var builtOutputUID: String?
 
     private init() {
@@ -267,6 +271,7 @@ final class SpatialAudio {
     private func build() {
         guard activeEnabled else { return }
         let targets = Self.processes(for: activeApps)
+        let parts = split(targets, by: EqualizerStore.shared.engine)
         dlog("spatial build targets=\(targets) last=\(lastTargets)")
         let running = procID != nil && aggregateID != kAudioObjectUnknown && tapID != kAudioObjectUnknown
         let output = CA.defaultOutputDevice()
@@ -274,10 +279,14 @@ final class SpatialAudio {
         if running, outputUID == builtOutputUID {
             // Mesma saída: nada mudou, ou só a lista de processos (um app abriu ou fechou
             // o som). Troca a lista no tap rodando, sem desmontar: sem corte nem estalo.
-            if targets == lastTargets { return }
-            if let tapDescription {
-                tapDescription.processes = targets
-                if CA.updateTap(tapID, tapDescription) {
+            if targets == lastTargets, parts.mode == equalized, parts.plain == lastPlain { return }
+            // Passar de um para dois taps (ou o contrário) exige remontar.
+            if let tapDescription, (parts.mode == .some) == (equalized == .some) {
+                tapDescription.processes = parts.eq
+                plainDescription?.processes = parts.plain
+                if CA.updateTap(tapID, tapDescription), plainDescription.map({ CA.updateTap(plainTapID, $0) }) ?? true {
+                    equalized = parts.mode
+                    lastPlain = parts.plain
                     dlog("spatial updateTap ok")
                     lastTargets = targets
                     tappedProcesses = targets
@@ -308,8 +317,10 @@ final class SpatialAudio {
         }
         let outputName = CA.string(output, kAudioObjectPropertyName) ?? L("Saída atual")
 
-        let tap = CATapDescription(stereoMixdownOfProcesses: targets)
+        let tap = CATapDescription(stereoMixdownOfProcesses: parts.eq)
         tapDescription = tap
+        equalized = parts.mode
+        lastPlain = parts.plain
         builtOutputUID = outputUID
         tap.uuid = UUID()
         tap.name = "BTPhone Info Spatial"
@@ -320,6 +331,23 @@ final class SpatialAudio {
         guard err == noErr else { return fail(L("Não foi possível capturar o som dos apps"), err) }
         tapID = newTap
 
+        // Só parte dos apps passa pelo equalizador: os demais vêm por um segundo tap.
+        var taps: [[String: Any]] = [[kAudioSubTapDriftCompensationKey: true, kAudioSubTapUIDKey: tap.uuid.uuidString]]
+        if parts.mode == .some {
+            let plain = CATapDescription(stereoMixdownOfProcesses: parts.plain)
+            plain.uuid = UUID()
+            plain.name = "BTPhone Info Spatial 2"
+            plain.isPrivate = true
+            plain.muteBehavior = .mutedWhenTapped
+            var second = AudioObjectID(kAudioObjectUnknown)
+            err = AudioHardwareCreateProcessTap(plain, &second)
+            guard err == noErr else { return fail(L("Não foi possível capturar o som dos apps"), err) }
+            plainTapID = second
+            plainDescription = plain
+            taps.append([kAudioSubTapDriftCompensationKey: true, kAudioSubTapUIDKey: plain.uuid.uuidString])
+        }
+        render.splitInput = parts.mode == .some
+
         let description: [String: Any] = [
             kAudioAggregateDeviceNameKey: "BTPhone Info Spatial",
             kAudioAggregateDeviceUIDKey: "app.foneglass.spatial." + UUID().uuidString,
@@ -328,8 +356,7 @@ final class SpatialAudio {
             kAudioAggregateDeviceIsStackedKey: false,
             kAudioAggregateDeviceTapAutoStartKey: true,
             kAudioAggregateDeviceSubDeviceListKey: [[kAudioSubDeviceUIDKey: outputUID]],
-            kAudioAggregateDeviceTapListKey: [[kAudioSubTapDriftCompensationKey: true,
-                                               kAudioSubTapUIDKey: tap.uuid.uuidString]],
+            kAudioAggregateDeviceTapListKey: taps,
         ]
         var newAggregate = AudioObjectID(kAudioObjectUnknown)
         err = AudioHardwareCreateAggregateDevice(description as CFDictionary, &newAggregate)
@@ -407,6 +434,11 @@ final class SpatialAudio {
         aggregateID = AudioObjectID(kAudioObjectUnknown)
         if tapID != kAudioObjectUnknown { AudioHardwareDestroyProcessTap(tapID) }
         tapID = AudioObjectID(kAudioObjectUnknown)
+        if plainTapID != kAudioObjectUnknown { AudioHardwareDestroyProcessTap(plainTapID) }
+        plainTapID = AudioObjectID(kAudioObjectUnknown)
+        plainDescription = nil
+        lastPlain = []
+        equalized = .all
         tappedProcesses = []
         lastTargets = []
     }
@@ -435,13 +467,40 @@ final class SpatialAudio {
     /// os apps que vêm para cá (senão eles tocariam duas vezes).
     private func excludedProcessesChanged() {
         let eq = EqualizerStore.shared.engine
-        eq.excludedProcessesChanged()
+        eq.processesChanged()
         syncEqualizer(from: eq)
     }
 
     func syncEqualizer(from eq: SystemAudioEQ) {
         render.eq.set(coefficients: eq.currentCoefficients, preampGain: eq.currentPreampGain)
-        render.eqEnabled = eq.isActive
+        render.eqEnabled = eq.isActive && equalized != .none
+    }
+
+    /// Quais dos apps espacializados passam pelo equalizador (que pode valer só para
+    /// alguns apps). Em `.some` há dois taps: o dos equalizados e o dos demais.
+    private enum Equalized { case all, none, some }
+    @ObservationIgnored private var equalized = Equalized.all
+
+    /// Separa os processos capturados: primeiro os equalizados, depois os demais.
+    private func split(_ targets: [AudioObjectID], by eq: SystemAudioEQ) -> (mode: Equalized, eq: [AudioObjectID], plain: [AudioObjectID]) {
+        guard eq.scope != nil, !targets.isEmpty else { return (.all, targets, []) }
+        let covered = targets.filter { eq.covers($0) }
+        if covered.count == targets.count { return (.all, targets, []) }
+        if covered.isEmpty { return (.none, targets, []) }
+        return (.some, covered, targets.filter { !covered.contains($0) })
+    }
+
+    /// O equalizador passou a valer para outros apps.
+    func equalizerScopeChanged(_ eq: SystemAudioEQ) {
+        guard !lastTargets.isEmpty else { return }
+        let new = split(lastTargets, by: eq)
+        if new.mode != .some, equalized != .some {
+            // Continua com um tap só: basta ligar ou desligar o filtro.
+            equalized = new.mode
+            syncEqualizer(from: eq)
+        } else {
+            scheduleRebuild()
+        }
     }
 
     // MARK: Avisos do sistema
@@ -497,18 +556,23 @@ final class SpatialAudio {
     // MARK: Apps com som
 
     func refreshApps() {
+        let list = Self.audioApps(including: chosenApps)
+        if list != apps { apps = list }
+    }
+
+    /// Apps com som aberto, mais os escolhidos (mesmo sem som agora). Os que tocam vêm antes.
+    static func audioApps(including chosenApps: Set<String>) -> [AudioApp] {
         var playing: [String: Bool] = [:]
         for p in Self.processObjects() {
             guard let app = Self.appID(of: p) else { continue }
             playing[app] = (playing[app] ?? false) || Self.isRunningOutput(p)
         }
         for app in chosenApps where playing[app] == nil { playing[app] = false }
-        let list = playing.map { AudioApp(id: $0.key, name: Self.appName($0.key), playing: $0.value) }
+        return playing.map { AudioApp(id: $0.key, name: Self.appName($0.key), playing: $0.value) }
             .sorted { a, b in
                 if a.playing != b.playing { return a.playing }
                 return a.name.localizedStandardCompare(b.name) == .orderedAscending
             }
-        if list != apps { apps = list }
     }
 
     /// Processos de áudio que pertencem aos apps escolhidos.
@@ -604,6 +668,9 @@ final class SpatialRenderState: @unchecked Sendable {
     /// O equalizador aplicado depois do efeito espacial, quando está ligado.
     let eq = EQRenderState()
     var eqEnabled = false
+    /// Dois taps: os canais 0 e 1 são dos apps equalizados e os 2 e 3 dos demais. O filtro
+    /// passa só nos primeiros, antes do misturador. Só muda com o dispositivo parado.
+    var splitInput = false
     /// O misturador espacial deixa o som ~2 dB mais alto na média e até ~6 dB nos picos.
     /// Compensa a média e segura os picos com um limitador, para nunca saturar (distorcer).
     static let trim: Float = 0.8             // −2 dB: mesma altura média do som original
@@ -622,6 +689,7 @@ final class SpatialRenderState: @unchecked Sendable {
     var lastGap: Double { gap.pointee }
     #if DEBUG
     var debugCalls = 0
+    var debugMixPeak: Float = 0      // entrada do misturador com dois taps
     var debugInPeak: Float = 0
     var debugOutPeak: Float = 0
     var debugRenderError: OSStatus = 0
@@ -804,7 +872,7 @@ final class SpatialRenderState: @unchecked Sendable {
                 }
             }
         }
-        if eqEnabled { eq.process(input: UnsafePointer(output), output: output) }
+        if eqEnabled, !splitInput { eq.process(input: UnsafePointer(output), output: output) }
         applyLevel(outList, frames: frames)
     }
 
@@ -859,6 +927,16 @@ final class SpatialRenderState: @unchecked Sendable {
             for f in 0..<count { out[f] = p[f * stride] }
             for f in count..<frames { out[f] = 0 }
         }
+        guard splitInput, total >= 4 else { return }
+        if eqEnabled { eq.process(input: UnsafePointer(io), output: io) }
+        for (i, b) in dest.enumerated() where i < 2 {
+            guard let out = b.mData?.assumingMemoryBound(to: Float.self),
+                  let (p, stride, n) = channel(2 + i, in: src) else { continue }
+            for f in 0..<min(n, frames) { out[f] += p[f * stride] }
+        }
+        #if DEBUG
+        if let d = dest.first?.mData?.assumingMemoryBound(to: Float.self) { for f in 0..<frames { debugMixPeak = max(debugMixPeak, abs(d[f])) } }
+        #endif
     }
 
     private func channel(_ index: Int, in list: UnsafeMutableAudioBufferListPointer) -> (UnsafeMutablePointer<Float>, Int, Int)? {

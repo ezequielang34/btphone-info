@@ -223,7 +223,7 @@ enum Fmt {
         guard let audio, audio.isDefaultOutput, let base = audio.latencyMs else { return nil }
         let engine = EqualizerStore.shared.engine
         var eqTotal: Double?
-        if let frames = engine.appliedBufferFrames, engine.currentSampleRate > 0 {
+        if case .running = engine.status, let frames = engine.appliedBufferFrames, engine.currentSampleRate > 0 {
             eqTotal = base + (engine.measuredDelayMs ?? Double(frames * 2) / engine.currentSampleRate * 1000)
         }
         let spatial = SpatialAudio.shared

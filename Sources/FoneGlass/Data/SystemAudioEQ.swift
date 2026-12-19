@@ -5,10 +5,10 @@ import Foundation
 import Observation
 import os
 
-/// Equalizador aplicado a todo o áudio do Mac.
+/// Equalizador aplicado a todo o áudio do Mac, ou só aos apps escolhidos.
 ///
 /// Usa um *process tap* do Core Audio (macOS 14.2+): captura a mistura de todos
-/// os apps, silencia a saída original enquanto captura e devolve o som, já
+/// os apps (ou só a dos escolhidos), silencia a saída original enquanto captura e devolve o som, já
 /// filtrado, para a saída atual (o fone) por um dispositivo agregado privado.
 /// Nada é gravado: as amostras passam só pela memória, a cada ciclo de áudio.
 @MainActor
@@ -18,11 +18,17 @@ final class SystemAudioEQ {
         case off
         case requestingPermission
         case denied
-        case running(output: String)
+        /// Só nos apps escolhidos, e nenhum deles tem som aberto agora.
+        case waiting
+        /// `apps`: quantos apps passam pelo equalizador; nil = o sistema todo.
+        case running(output: String, apps: Int?)
         case failed(String)
     }
 
     private(set) var status: Status = .off
+
+    /// Apps que passam pelo equalizador (identificadores de bundle). nil = o sistema todo.
+    private(set) var scope: Set<String>?
 
     /// Tamanhos de buffer oferecidos na aba Perfil (amostras por ciclo de áudio).
     static let bufferChoices: [UInt32] = [32, 64, 128, 256, 512, 1024]
@@ -57,7 +63,9 @@ final class SystemAudioEQ {
     @ObservationIgnored private var sampleRate = 48_000.0
     @ObservationIgnored private var listening = false
     @ObservationIgnored private var rebuildTask: Task<Void, Never>?
-    @ObservationIgnored private var builtExclusions: [AudioObjectID] = []
+    /// Processos do tap montado: os excluídos (sistema todo) ou os capturados (apps).
+    @ObservationIgnored private var builtProcesses: [AudioObjectID] = []
+    @ObservationIgnored private var processesTask: Task<Void, Never>?
     @ObservationIgnored private var tapDescription: CATapDescription?
     /// Avisa quando a taxa da saída muda (pelo BTPhone Info ou pela Configuração de Áudio e MIDI).
     @ObservationIgnored private var rateListener: (device: AudioObjectID, block: AudioObjectPropertyListenerBlock)?
@@ -75,6 +83,41 @@ final class SystemAudioEQ {
         self.bands = bands
         self.preamp = preamp
         pushCoefficients()
+    }
+
+    /// Troca entre o sistema todo (nil) e só os apps escolhidos.
+    func setScope(_ new: Set<String>?) {
+        guard new != scope else { return }
+        let kindChanged = (new == nil) != (scope == nil)
+        scope = new
+        SpatialAudio.shared.equalizerScopeChanged(self)
+        guard wanted, status != .denied, status != .requestingPermission else { return }
+        // Outro tipo de captura precisa de um tap novo; outra lista de apps, não.
+        if kindChanged { build() } else { processesChanged() }
+    }
+
+    /// Este processo de áudio passa pelo equalizador?
+    func covers(_ process: AudioObjectID) -> Bool {
+        guard let scope else { return true }
+        return SpatialAudio.appID(of: process).map(scope.contains) ?? false
+    }
+
+    /// Processos para o tap. Sistema todo: os que ficam de fora. Apps: os capturados.
+    private func tapProcesses() -> [AudioObjectID] {
+        // Os apps que estão no áudio espacial sempre ficam de fora: o som deles já chega ao
+        // fone por lá (com este equalizador aplicado), e tocariam duas vezes.
+        let spatial = SpatialAudio.shared.tappedProcesses
+        if let scope { return SpatialAudio.processes(for: scope).filter { !spatial.contains($0) } }
+        // O próprio app fica de fora: senão o tap capturaria (e silenciaria) o som que
+        // o equalizador devolve ao fone.
+        let own = CA.processObject(pid: getpid())
+        return (own == kAudioObjectUnknown ? [] : [own]) + spatial
+    }
+
+    private func runningStatus(output: String) -> Status {
+        guard scope != nil else { return .running(output: output, apps: nil) }
+        let apps = Set(builtProcesses.compactMap { SpatialAudio.appID(of: $0) }).count
+        return apps == 0 ? .waiting : .running(output: output, apps: apps)
     }
 
     func start() {
@@ -99,6 +142,7 @@ final class SystemAudioEQ {
     func stop() {
         wanted = false
         rebuildTask?.cancel()
+        processesTask?.cancel()
         teardown()
         status = .off
         SpatialAudio.shared.syncEqualizer(from: self)
@@ -117,14 +161,14 @@ final class SystemAudioEQ {
         }
         let outputName = CA.string(output, kAudioObjectPropertyName) ?? L("Saída atual")
 
-        // O próprio app fica de fora: senão o tap capturaria (e silenciaria) o som que
-        // o equalizador devolve ao fone.
-        let ownProcess = CA.processObject(pid: getpid())
-        // Os apps que estão no áudio espacial também ficam de fora: o som deles já chega ao
-        // fone por lá (com este equalizador aplicado), e tocariam duas vezes.
-        let excluded = (ownProcess == kAudioObjectUnknown ? [] : [ownProcess]) + SpatialAudio.shared.tappedProcesses
-        builtExclusions = excluded
-        let tap = CATapDescription(stereoGlobalTapButExcludeProcesses: excluded)
+        let processes = tapProcesses()
+        builtProcesses = processes
+        if scope != nil, processes.isEmpty {
+            status = .waiting
+            return
+        }
+        let tap = scope == nil ? CATapDescription(stereoGlobalTapButExcludeProcesses: processes)
+                               : CATapDescription(stereoMixdownOfProcesses: processes)
         tapDescription = tap
         tap.uuid = UUID()
         tap.name = "BTPhone Info EQ"
@@ -171,7 +215,7 @@ final class SystemAudioEQ {
 
         err = AudioDeviceStart(newAggregate, newProc)
         guard err == noErr else { return fail(L("Não foi possível iniciar o equalizador"), err) }
-        status = .running(output: outputName)
+        status = runningStatus(output: outputName)
         watchRate(of: output)
         delayTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -183,7 +227,7 @@ final class SystemAudioEQ {
         }
 
         #if DEBUG
-        let info = "own=\(ownProcess) tap=\(newTap) agg=\(newAggregate) rate=\(sampleRate) perm=\(AudioCapturePermission.preflight())\n"
+        let info = "tap=\(newTap) agg=\(newAggregate) rate=\(sampleRate) perm=\(AudioCapturePermission.preflight())\n"
         try? info.write(toFile: NSHomeDirectory() + "/Library/Caches/btphone-eq.txt", atomically: true, encoding: .utf8)
         Task { @MainActor [render] in
             for _ in 0..<20 {
@@ -227,6 +271,7 @@ final class SystemAudioEQ {
         appliedBufferFrames = nil
         if tapID != kAudioObjectUnknown { AudioHardwareDestroyProcessTap(tapID) }
         tapID = AudioObjectID(kAudioObjectUnknown)
+        tapDescription = nil
     }
 
     private func pushCoefficients() {
@@ -237,20 +282,27 @@ final class SystemAudioEQ {
     var currentCoefficients: [BiquadCoefficients] { bands.map { BiquadCoefficients(band: $0, sampleRate: sampleRate) } }
     var currentPreampGain: Double { pow(10, preamp / 20) }
 
-    /// O áudio espacial passou a capturar (ou soltou) apps: remonta para deixá-los de fora.
-    func excludedProcessesChanged() {
-        guard wanted, status != .denied else { return }
-        let own = CA.processObject(pid: getpid())
-        let now = (own == kAudioObjectUnknown ? [] : [own]) + SpatialAudio.shared.tappedProcesses
-        guard now != builtExclusions else { return }
-        dlog("eq exclusions \(builtExclusions) -> \(now)")
-        // Rodando: só troca a lista de excluídos, sem desmontar (sem corte e sem o som
-        // tocar em dobro enquanto remonta).
+    /// Os processos do tap mudaram: o áudio espacial passou a capturar (ou soltou) apps,
+    /// um app escolhido abriu ou fechou o som, ou a escolha de apps mudou.
+    func processesChanged() {
+        guard wanted, status != .denied, status != .requestingPermission else { return }
+        let now = tapProcesses()
+        guard now != builtProcesses else { return }
+        dlog("eq processes \(builtProcesses) -> \(now)")
+        // Rodando: só troca a lista, sem desmontar (sem corte e sem o som tocar em dobro
+        // enquanto remonta).
         if tapID != kAudioObjectUnknown, let tapDescription {
             tapDescription.processes = now
-            if CA.updateTap(tapID, tapDescription) { builtExclusions = now; dlog("eq updateTap ok"); return }
+            if CA.updateTap(tapID, tapDescription) {
+                builtProcesses = now
+                dlog("eq updateTap ok")
+                if scope != nil {
+                    status = runningStatus(output: CA.string(CA.defaultOutputDevice(), kAudioObjectPropertyName) ?? L("Saída atual"))
+                }
+                return
+            }
         }
-        scheduleRebuild()
+        if status == .waiting { build() } else { scheduleRebuild() }
     }
 
     /// Ao trocar de saída (fone conectou, desconectou ou outro foi escolhido), remonta na nova.
@@ -262,6 +314,21 @@ final class SystemAudioEQ {
                                                  mElement: kAudioObjectPropertyElementMain)
         AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main) { [weak self] _, _ in
             MainActor.assumeIsolated { self?.scheduleRebuild() }
+        }
+        // Só nos apps escolhidos: um deles abriu ou fechou o som.
+        address.mSelector = kAudioHardwarePropertyProcessObjectList
+        AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main) { [weak self] _, _ in
+            MainActor.assumeIsolated { self?.processListChanged() }
+        }
+    }
+
+    private func processListChanged() {
+        guard wanted, scope != nil else { return }
+        processesTask?.cancel()
+        processesTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(200))
+            guard let self, !Task.isCancelled, self.scope != nil else { return }
+            self.processesChanged()
         }
     }
 
