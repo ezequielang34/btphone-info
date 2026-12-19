@@ -30,6 +30,20 @@ struct VersionNotes: Identifiable, Sendable {
 
 enum ReleaseNotes {
     static let all: [VersionNotes] = [
+        VersionNotes(version: "1.2.1", build: "18", items: [
+            .init(kind: .new,
+                  pt: "Equalizador no sistema todo ou só nos apps que você escolher: o novo cartão “Onde aplicar” tem a mesma lista de apps do áudio espacial, e cada dispositivo guarda a sua escolha.",
+                  en: "Equalizer for the whole system or only for the apps you choose: the new “Where to apply” card has the same app list as spatial audio, and each device remembers its choice.",
+                  es: "Ecualizador en todo el sistema o solo en las apps que elijas: la nueva tarjeta “Dónde aplicar” tiene la misma lista de apps que el audio espacial, y cada dispositivo guarda su elección."),
+            .init(kind: .fixed,
+                  pt: "O equalizador e o áudio espacial atrasavam o som pela latência do fone duas vezes. Num fone Bluetooth testado, o atraso do equalizador caiu de 163 para cerca de 15 ms.",
+                  en: "The equalizer and spatial audio delayed the sound by the headphones' latency twice. On the Bluetooth headphones tested, the equalizer's delay dropped from 163 to about 15 ms.",
+                  es: "El ecualizador y el audio espacial retrasaban el sonido dos veces por la latencia de los auriculares. En los auriculares Bluetooth probados, el retraso del ecualizador bajó de 163 a unos 15 ms."),
+            .init(kind: .fixed,
+                  pt: "A latência com equalizador ou áudio espacial agora mostra o atraso real; antes aparecia menor do que era.",
+                  en: "Latency with the equalizer or spatial audio now shows the real delay; it used to be shown lower than it was.",
+                  es: "La latencia con ecualizador o audio espacial ahora muestra el retraso real; antes aparecía menor de lo que era."),
+        ]),
         VersionNotes(version: "1.2.0", build: "17", items: [
             .init(kind: .improved,
                   pt: "Com o aviso de volume ligado, as teclas de volume e de mudo mostram só o aviso do app, sem o pop-up do macOS (opção “Esconder o pop-up do macOS”, precisa de Acessibilidade).",
