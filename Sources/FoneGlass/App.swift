@@ -68,6 +68,9 @@ struct FoneGlassApp: App {
                 if let air = store.devices.first(where: { $0.name.contains("HD-II") && $0.isConnected }) { store.selectedID = air.id }
                 switch shot {
                 case "equalizer": AppSettings.shared.mainTab = .equalizer
+                case "equalizer-edit":
+                    AppSettings.shared.mainTab = .equalizer
+                    if let i = CommandLine.arguments.firstIndex(of: "--device"), i + 1 < CommandLine.arguments.count { EqualizerStore.shared.edit(CommandLine.arguments[i + 1]) }
                 case "equalizer-apps":
                     // Mostra a escolha de apps por alguns segundos e volta como estava.
                     Task { @MainActor in

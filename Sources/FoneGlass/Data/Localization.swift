@@ -529,4 +529,5 @@ private let translations: [String: (String, String)] = [
     "Ligado. Escolha abaixo os apps que devem passar pelo equalizador.": ("On. Choose below the apps that should go through the equalizer.", "Activado. Elige abajo las apps que deben pasar por el ecualizador."),
     "Equalizando 1 app em %@.": ("Equalizing 1 app on %@.", "Ecualizando 1 app en %@."),
     "Equalizando %@ apps em %@.": ("Equalizing %@ apps on %@.", "Ecualizando %@ apps en %@."),
+    "Perfil importado: os filtros se somam, como no arquivo original, então a curva pode não passar pelos pontos. A linha tracejada é só a banda selecionada.": ("Imported profile: the filters add up, as in the original file, so the curve may not pass through the points. The dashed line is the selected band alone.", "Perfil importado: los filtros se suman, como en el archivo original, así que la curva puede no pasar por los puntos. La línea discontinua es solo la banda seleccionada."),
 ]

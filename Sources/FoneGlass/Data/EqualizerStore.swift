@@ -12,6 +12,8 @@ struct DeviceEQ: Codable, Equatable {
     var profileID: String
     var preamp: Double
     var bands: [EQBand]
+    /// Ver `EQProfile.parametric`. nil = salvo antes de existir.
+    var parametric: Bool?
     /// Só nos apps escolhidos (nil ou false = o sistema todo). Opcionais: os ajustes
     /// salvos por versões anteriores não têm estes campos.
     var onlyApps: Bool?
@@ -34,6 +36,8 @@ final class EqualizerStore {
     private(set) var customProfiles: [EQProfile] = []
     private(set) var currentProfileID: String
     var bands: [EQBand] { didSet { changed() } }
+    /// O perfil em uso é importado: os filtros se somam (ver `EQProfile.parametric`).
+    private(set) var parametric = false
     var preamp: Double { didSet { changed() } }
     /// Ligado para o dispositivo em edição.
     var enabled: Bool {
@@ -114,6 +118,18 @@ final class EqualizerStore {
             state.preamp = up.preamp; state.bands = up.bands
             saved[key] = state; upgradedDevices = true
         }
+        // Antes, as bandas vizinhas se somavam. Pré-definições sem alteração passam para os
+        // valores novos (mesmo som); perfis importados continuam somando.
+        for i in custom.indices where custom[i].parametric == nil {
+            custom[i].parametric = EQ.looksParametric(custom[i].bands); upgradedCustom = true
+        }
+        for (key, var state) in saved where state.parametric == nil {
+            if let p = EQ.renewedPreset(state.profileID, preamp: state.preamp, bands: state.bands) {
+                state.preamp = p.preamp; state.bands = p.bands
+            }
+            state.parametric = EQ.looksParametric(state.bands)
+            saved[key] = state; upgradedDevices = true
+        }
         customProfiles = custom
         devices = saved
 
@@ -178,6 +194,7 @@ final class EqualizerStore {
         let flat = EQ.presets[0]
         applying = true
         currentProfileID = state?.profileID ?? flat.id
+        parametric = state?.parametric ?? false
         if let b = state?.bands, b.count == EQ.bandCount { bands = b } else { bands = flat.bands }
         preamp = state?.preamp ?? flat.preamp
         enabled = state?.enabled ?? false
@@ -195,7 +212,7 @@ final class EqualizerStore {
         let name = info?.name ?? devices[editingKey]?.name ?? editingKey
         let symbol = info?.symbol ?? devices[editingKey]?.symbol ?? "speaker.wave.2"
         let state = DeviceEQ(name: name, symbol: symbol, enabled: enabled, profileID: currentProfileID,
-                             preamp: preamp, bands: bands,
+                             preamp: preamp, bands: bands, parametric: parametric,
                              onlyApps: onlyApps, apps: chosenApps.sorted())
         guard devices[editingKey] != state else { return }
         devices[editingKey] = state
@@ -210,7 +227,7 @@ final class EqualizerStore {
             return
         }
         engine.setScope(state.scope)
-        engine.update(bands: state.bands, preamp: state.preamp)
+        engine.update(bands: state.bands, parametric: state.parametric ?? false, preamp: state.preamp)
         if !engine.isActive { engine.start() }
     }
 
@@ -292,6 +309,7 @@ final class EqualizerStore {
     func select(_ profile: EQProfile) {
         applying = true
         currentProfileID = profile.id
+        parametric = profile.parametric ?? false
         bands = profile.bands
         preamp = profile.preamp
         applying = false
@@ -303,6 +321,7 @@ final class EqualizerStore {
         guard let i = customProfiles.firstIndex(where: { $0.id == currentProfileID }) else { return }
         customProfiles[i].bands = bands
         customProfiles[i].preamp = preamp
+        customProfiles[i].parametric = parametric
         persistCustom()
     }
 
@@ -317,9 +336,10 @@ final class EqualizerStore {
         if let i = customProfiles.firstIndex(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
             customProfiles[i].bands = bands
             customProfiles[i].preamp = preamp
+            customProfiles[i].parametric = parametric
             currentProfileID = customProfiles[i].id
         } else {
-            let p = EQProfile(id: UUID().uuidString, name: name, preamp: preamp, bands: bands)
+            let p = EQProfile(id: UUID().uuidString, name: name, preamp: preamp, bands: bands, parametric: parametric)
             customProfiles.append(p)
             currentProfileID = p.id
         }
@@ -376,10 +396,11 @@ final class EqualizerStore {
         if let i = customProfiles.firstIndex(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
             customProfiles[i].preamp = preamp
             customProfiles[i].bands = bands
+            customProfiles[i].parametric = true
             persistCustom()
             select(customProfiles[i])
         } else {
-            let p = EQProfile(id: UUID().uuidString, name: name, preamp: preamp, bands: bands)
+            let p = EQProfile(id: UUID().uuidString, name: name, preamp: preamp, bands: bands, parametric: true)
             customProfiles.append(p)
             persistCustom()
             select(p)
@@ -397,14 +418,14 @@ final class EqualizerStore {
         bands[index] = EQBand(id: index, frequency: EQ.defaultFrequencies[index], gain: 0, q: EQ.defaultQ, type: .peak)
     }
 
-    func autoPreamp() { preamp = EQ.safePreamp(for: bands) }
+    func autoPreamp() { preamp = EQ.safePreamp(for: bands, parametric: parametric) }
 
     // MARK: Interno
 
     private func changed() {
         guard !applying else { return }
         persistEditing()
-        if isEditingOutput, enabled { engine.update(bands: bands, preamp: preamp) }
+        if isEditingOutput, enabled { engine.update(bands: bands, parametric: parametric, preamp: preamp) }
     }
 
     private func persistCustom() {

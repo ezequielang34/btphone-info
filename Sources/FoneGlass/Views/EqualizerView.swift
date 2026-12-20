@@ -316,6 +316,12 @@ private struct EQCurveCard: View {
             Text(L("Arraste um ponto para mudar a frequência e o ganho da banda. Dois cliques num ponto ou numa barra restauram a banda."))
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            if EqualizerStore.shared.parametric {
+                Label(L("Perfil importado: os filtros se somam, como no arquivo original, então a curva pode não passar pelos pontos. A linha tracejada é só a banda selecionada."), systemImage: "info.circle")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 }
@@ -325,7 +331,11 @@ struct EQCurveView: View {
 
     var body: some View {
         let eq = EqualizerStore.shared
-        let curve = EQResponse.curve(bands: eq.bands, preamp: 0)
+        // A mesma conta que vai para os filtros, na taxa da saída: a curva é o som.
+        let rate = eq.engine.currentSampleRate
+        let curve = EQResponse.curve(bands: EQ.effective(eq.bands, parametric: eq.parametric, sampleRate: rate), preamp: 0, sampleRate: rate)
+        // Num perfil importado os filtros se somam: mostra também o da banda selecionada.
+        let own = eq.parametric ? EQResponse.curve(bands: eq.bands.filter { $0.id == eq.selectedBand && $0.gain != 0 }, preamp: 0, sampleRate: rate) : []
         GeometryReader { geo in
             let size = geo.size
             Canvas { ctx, size in
@@ -343,6 +353,14 @@ struct EQCurveView: View {
                 ctx.fill(area, with: .linearGradient(Gradient(colors: [.mint.opacity(0.35), .mint.opacity(0.05)]),
                                                      startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
                 ctx.stroke(line, with: .color(.mint), style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+                if !own.isEmpty {
+                    var one = Path()
+                    for (i, p) in own.enumerated() {
+                        let pt = CGPoint(x: x(p.0, size), y: y(p.1, size))
+                        i == 0 ? one.move(to: pt) : one.addLine(to: pt)
+                    }
+                    ctx.stroke(one, with: .color(.white.opacity(0.6)), style: StrokeStyle(lineWidth: 1.2, dash: [4, 3]))
+                }
                 // Pontos das bandas
                 for band in eq.bands {
                     let pt = CGPoint(x: x(band.frequency, size), y: y(band.gain, size))

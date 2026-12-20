@@ -36,6 +36,9 @@ struct EQProfile: Codable, Equatable, Identifiable {
     var name: String
     var preamp: Double
     var bands: [EQBand]
+    /// Perfil importado (AutoEq): os filtros se somam, como no arquivo. Nos demais, os
+    /// vizinhos são compensados e o som passa pelo ganho de cada banda (`EQ.effective`).
+    var parametric: Bool?
 }
 
 enum EQ {
@@ -58,40 +61,120 @@ enum EQ {
     }
 
     /// Pré-ganho que evita distorção: compensa o pico da curva (bandas vizinhas se somam).
-    static func safePreamp(for bands: [EQBand]) -> Double {
-        let peak = EQResponse.curve(bands: bands, preamp: 0).map(\.1).max() ?? 0
+    static func safePreamp(for bands: [EQBand], parametric: Bool) -> Double {
+        let peak = EQResponse.curve(bands: effective(bands, parametric: parametric), preamp: 0).map(\.1).max() ?? 0
         return -min(max(0, (peak * 2).rounded(.up) / 2), -preampRange.lowerBound)
     }
 
-    private static func preset(_ id: String, _ name: String, _ gains: [Double]) -> EQProfile {
-        let b = bands(gains)
-        return EQProfile(id: "preset." + id, name: name, preamp: safePreamp(for: b), bands: b)
+    private static func preset(_ id: String, _ name: String) -> EQProfile {
+        // As listas de `oldPresetGains` são de filtros que se somam. O ganho mostrado em cada banda é o que
+        // essa soma dá na frequência dela: o som é o mesmo, e os controles dizem o valor real.
+        let summed = bands(oldPresetGains["preset." + id] ?? [])
+        let b = bands(defaultFrequencies.map { f in (EQResponse.value(bands: summed, at: f) * 2).rounded() / 2 })
+        return EQProfile(id: "preset." + id, name: name, preamp: safePreamp(for: b, parametric: false), bands: b,
+                         parametric: false)
+    }
+
+    // MARK: Compensação entre bandas
+
+    /// As bandas com os ganhos que os filtros precisam ter para a resposta passar pelo ganho
+    /// ajustado em cada uma. Sem isso, bandas vizinhas se somam: quatro controles seguidos em
+    /// +4 dB davam quase +10 dB.
+    ///
+    /// As bandas de pico com a largura padrão são resolvidas juntas. As de largura alterada
+    /// vêm depois e só acertam o próprio centro, para o Q continuar valendo nos lados. As
+    /// prateleiras somam por cima, com o ganho ajustado.
+    static func effective(_ bands: [EQBand], parametric: Bool, sampleRate: Double = 48_000) -> [EQBand] {
+        guard !parametric, bands.contains(where: { $0.gain != 0 }) else { return bands }
+        var result = bands
+        let peaks = bands.indices.filter { bands[$0].type == .peak }
+        let regular = peaks.filter { abs(bands[$0].q - defaultQ) < 0.005 }
+        let custom = peaks.filter { abs(bands[$0].q - defaultQ) >= 0.005 && bands[$0].gain != 0 }
+        solve(&result, indices: regular, base: [], targets: regular.map { bands[$0].gain }, sampleRate: sampleRate)
+        solve(&result, indices: custom, base: regular.map { result[$0] }, targets: custom.map { bands[$0].gain }, sampleRate: sampleRate)
+        return result
+    }
+
+    /// Acha os ganhos de `indices` para a resposta (somada à de `base`) dar `targets` no centro
+    /// de cada banda. Mínimos quadrados com amortecimento, refeito com a resposta exata: pontos
+    /// quase na mesma frequência com ganhos diferentes não fazem os ganhos dispararem.
+    private static func solve(_ bands: inout [EQBand], indices: [Int], base: [EQBand], targets: [Double], sampleRate: Double) {
+        let n = indices.count
+        guard n > 0, targets.contains(where: { $0 != 0 }) || !base.isEmpty else { return }
+        let freqs = indices.map { bands[$0].frequency }
+        let offsets = freqs.map { EQResponse.value(bands: base, at: $0, sampleRate: sampleRate) }
+        // Quanto 1 dB na banda j muda a resposta no centro da banda i.
+        let units = indices.map { i -> BiquadCoefficients in
+            var b = bands[i]; b.gain = 1
+            return BiquadCoefficients(band: b, sampleRate: sampleRate)
+        }
+        let m = freqs.map { f in units.map { $0.magnitudeDB(at: f, sampleRate: sampleRate) } }
+        // Fatoração de Cholesky de MᵀM + λI.
+        var l = [[Double]](repeating: [Double](repeating: 0, count: n), count: n)
+        for i in 0..<n {
+            for j in 0...i {
+                var sum = i == j ? 0.002 : 0
+                for k in 0..<n { sum += m[k][i] * m[k][j] }
+                for k in 0..<j { sum -= l[i][k] * l[j][k] }
+                l[i][j] = i == j ? sqrt(max(sum, 1e-9)) : sum / l[j][j]
+            }
+        }
+        for i in indices { bands[i].gain = 0 }
+        for _ in 0..<12 {
+            let current = indices.map { BiquadCoefficients(band: bands[$0], sampleRate: sampleRate) }
+            let error = (0..<n).map { i in
+                targets[i] - offsets[i] - current.reduce(0) { $0 + $1.magnitudeDB(at: freqs[i], sampleRate: sampleRate) }
+            }
+            guard error.contains(where: { abs($0) > 0.01 }) else { break }
+            var x = (0..<n).map { i in (0..<n).reduce(0) { $0 + m[$1][i] * error[$1] } }
+            for i in 0..<n { for k in 0..<i { x[i] -= l[i][k] * x[k] }; x[i] /= l[i][i] }
+            for i in (0..<n).reversed() { for k in (i + 1)..<n { x[i] -= l[k][i] * x[k] }; x[i] /= l[i][i] }
+            for (k, i) in indices.enumerated() { bands[i].gain = min(max(bands[i].gain + x[k], -24), 24) }
+        }
+    }
+
+    /// Ajustes salvos antes da compensação: os importados continuam somando os filtros.
+    static func looksParametric(_ bands: [EQBand]) -> Bool {
+        let used = bands.filter { $0.gain != 0 }
+        return used.filter { $0.type != .peak || abs($0.q - defaultQ) >= 0.005 }.count * 2 > used.count
+    }
+
+    /// Se `saved` é a pré-definição `id` sem alteração, como era antes da compensação,
+    /// devolve a versão atual dela (mesmo som).
+    static func renewedPreset(_ id: String, preamp: Double, bands saved: [EQBand]) -> (preamp: Double, bands: [EQBand])? {
+        guard let gains = oldPresetGains[id], bands(gains) == saved,
+              let preset = presets.first(where: { $0.id == id }) else { return nil }
+        return (preamp == safePreamp(for: saved, parametric: true) ? preset.preamp : preamp, preset.bands)
     }
 
     /// Pré-definições. O nome é traduzido na hora de mostrar (`displayName`).
     /// Os ganhos foram calculados para reproduzir a curva das pré-definições de 15 bandas.
     static let presets: [EQProfile] = [
-        preset("flat", "Plano", Array(repeating: 0, count: bandCount)),
-        preset("bass", "Reforço de graves",
-               [4.5, 4, 4, 3.5, 3.5, 3, 2.5, 2.5, 2, 1.5, 1, 0.5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
-        preset("bassCut", "Menos graves",
-               [-4.5, -3.5, -3.5, -3, -2.5, -2.5, -2, -1.5, -1.5, -1, -0.5, -0.5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
-        preset("treble", "Reforço de agudos",
-               [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.5, 0.5, 1, 1.5, 1.5, 2, 2.5, 2.5, 3, 3, 3.5, 3.5, 3]),
-        preset("vocal", "Voz",
-               [-2.5, -2, -2, -1.5, -1.5, -1, -0.5, -0.5, 0, 0.5, 0.5, 1, 1.5, 1.5, 2, 2, 2, 2, 2, 1.5, 1.5, 1, 0.5, 0.5, 0, 0, 0, 0, 0, 0]),
-        preset("speech", "Podcast e fala",
-               [-4.5, -3.5, -3, -2.5, -2, -1.5, -1, -0.5, 0, 0.5, 0.5, 1, 1.5, 1.5, 2, 2, 2, 1.5, 1.5, 1, 0.5, 0.5, 0, -0.5, -0.5, -1, -1.5, -1.5, -2, -2]),
-        preset("rock", "Rock",
-               [3, 2.5, 2.5, 2.5, 2, 1.5, 0.5, 0, -0.5, -1, -1, -1, -0.5, -0.5, 0, 0.5, 0.5, 1, 1.5, 1.5, 2, 2.5, 2.5, 2.5, 2.5, 2.5, 2, 2, 2, 1.5]),
-        preset("electronic", "Eletrônica",
-               [3.5, 3.5, 3, 3, 2.5, 2, 1.5, 0.5, 0, -0.5, -0.5, -0.5, -0.5, -0.5, 0, 0, 0, 0.5, 0.5, 1, 1.5, 1.5, 2, 2, 2, 2, 2, 1.5, 1.5, 1]),
-        preset("classical", "Clássica",
-               [2.5, 2, 2, 1.5, 1.5, 1, 0.5, 0.5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.5, 0.5, 1, 1, 1.5, 1.5, 1.5, 2, 2, 2, 1.5]),
-        preset("loudness", "Loudness",
-               [3.5, 3, 2.5, 2.5, 2, 1.5, 1, 0.5, 0, -0.5, -0.5, -0.5, -0.5, -0.5, 0, 0, 0, 0, 0, 0.5, 0.5, 1, 1.5, 1.5, 2, 2, 2, 1.5, 1.5, 1]),
-        preset("deharsh", "Menos sibilância",
-               [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -0.5, -0.5, -1.5, -2, -2.5, -2.5, -2, -1.5, -0.5, 0, 0]),
+        preset("flat", "Plano"),
+        preset("bass", "Reforço de graves"),
+        preset("bassCut", "Menos graves"),
+        preset("treble", "Reforço de agudos"),
+        preset("vocal", "Voz"),
+        preset("speech", "Podcast e fala"),
+        preset("rock", "Rock"),
+        preset("electronic", "Eletrônica"),
+        preset("classical", "Clássica"),
+        preset("loudness", "Loudness"),
+        preset("deharsh", "Menos sibilância"),
+    ]
+
+    private static let oldPresetGains: [String: [Double]] = [
+        "preset.flat": Array(repeating: 0, count: bandCount),
+        "preset.bass": [4.5, 4, 4, 3.5, 3.5, 3, 2.5, 2.5, 2, 1.5, 1, 0.5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        "preset.bassCut": [-4.5, -3.5, -3.5, -3, -2.5, -2.5, -2, -1.5, -1.5, -1, -0.5, -0.5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        "preset.treble": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.5, 0.5, 1, 1.5, 1.5, 2, 2.5, 2.5, 3, 3, 3.5, 3.5, 3],
+        "preset.vocal": [-2.5, -2, -2, -1.5, -1.5, -1, -0.5, -0.5, 0, 0.5, 0.5, 1, 1.5, 1.5, 2, 2, 2, 2, 2, 1.5, 1.5, 1, 0.5, 0.5, 0, 0, 0, 0, 0, 0],
+        "preset.speech": [-4.5, -3.5, -3, -2.5, -2, -1.5, -1, -0.5, 0, 0.5, 0.5, 1, 1.5, 1.5, 2, 2, 2, 1.5, 1.5, 1, 0.5, 0.5, 0, -0.5, -0.5, -1, -1.5, -1.5, -2, -2],
+        "preset.rock": [3, 2.5, 2.5, 2.5, 2, 1.5, 0.5, 0, -0.5, -1, -1, -1, -0.5, -0.5, 0, 0.5, 0.5, 1, 1.5, 1.5, 2, 2.5, 2.5, 2.5, 2.5, 2.5, 2, 2, 2, 1.5],
+        "preset.electronic": [3.5, 3.5, 3, 3, 2.5, 2, 1.5, 0.5, 0, -0.5, -0.5, -0.5, -0.5, -0.5, 0, 0, 0, 0.5, 0.5, 1, 1.5, 1.5, 2, 2, 2, 2, 2, 1.5, 1.5, 1],
+        "preset.classical": [2.5, 2, 2, 1.5, 1.5, 1, 0.5, 0.5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.5, 0.5, 1, 1, 1.5, 1.5, 1.5, 2, 2, 2, 1.5],
+        "preset.loudness": [3.5, 3, 2.5, 2.5, 2, 1.5, 1, 0.5, 0, -0.5, -0.5, -0.5, -0.5, -0.5, 0, 0, 0, 0, 0, 0.5, 0.5, 1, 1.5, 1.5, 2, 2, 2, 1.5, 1.5, 1],
+        "preset.deharsh": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -0.5, -0.5, -1.5, -2, -2.5, -2.5, -2, -1.5, -0.5, 0, 0],
     ]
 
     static func isPreset(_ id: String) -> Bool { id.hasPrefix("preset.") }
@@ -205,6 +288,11 @@ struct BiquadCoefficients: Equatable {
 }
 
 enum EQResponse {
+    /// Resposta (dB) numa frequência.
+    static func value(bands: [EQBand], at f: Double, sampleRate: Double = 48_000) -> Double {
+        bands.reduce(0) { $1.gain == 0 ? $0 : $0 + BiquadCoefficients(band: $1, sampleRate: sampleRate).magnitudeDB(at: f, sampleRate: sampleRate) }
+    }
+
     /// Resposta total (dB) em `count` pontos espaçados em escala logarítmica de 20 Hz a 20 kHz.
     static func curve(bands: [EQBand], preamp: Double, count: Int = 240, sampleRate: Double = 48_000) -> [(Double, Double)] {
         let coeffs = bands.map { BiquadCoefficients(band: $0, sampleRate: sampleRate) }

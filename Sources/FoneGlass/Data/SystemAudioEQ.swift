@@ -57,6 +57,7 @@ final class SystemAudioEQ {
     @ObservationIgnored private(set) var pipe: TapPipe?
     @ObservationIgnored private var wanted = false
     @ObservationIgnored private var bands: [EQBand] = []
+    @ObservationIgnored private var parametric = false
     @ObservationIgnored private var preamp = 0.0
     @ObservationIgnored private var sampleRate = 48_000.0
     @ObservationIgnored private var listening = false
@@ -76,8 +77,9 @@ final class SystemAudioEQ {
     /// O equalizador deve estar rodando (mesmo que ainda esperando permissão ou remontando).
     var isActive: Bool { wanted }
 
-    func update(bands: [EQBand], preamp: Double) {
+    func update(bands: [EQBand], parametric: Bool, preamp: Double) {
         self.bands = bands
+        self.parametric = parametric
         self.preamp = preamp
         pushCoefficients()
     }
@@ -240,7 +242,9 @@ final class SystemAudioEQ {
         SpatialAudio.shared.syncEqualizer(from: self)
     }
 
-    var currentCoefficients: [BiquadCoefficients] { bands.map { BiquadCoefficients(band: $0, sampleRate: sampleRate) } }
+    var currentCoefficients: [BiquadCoefficients] {
+        EQ.effective(bands, parametric: parametric, sampleRate: sampleRate).map { BiquadCoefficients(band: $0, sampleRate: sampleRate) }
+    }
     var currentPreampGain: Double { pow(10, preamp / 20) }
 
     /// Os processos do tap mudaram: o áudio espacial passou a capturar (ou soltou) apps,
