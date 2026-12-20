@@ -30,7 +30,11 @@ struct VersionNotes: Identifiable, Sendable {
 
 enum ReleaseNotes {
     static let all: [VersionNotes] = [
-        VersionNotes(version: "1.2.1", build: "18", items: [
+        VersionNotes(version: "1.2.1", build: "19", items: [
+            .init(kind: .fixed,
+                  pt: "A curva e o som do equalizador agora batem com o ganho ajustado em cada banda; antes, bandas vizinhas se somavam. Perfis seus com bandas vizinhas ajustadas podem soar mais leves. Os importados do AutoEq mantêm o som original.",
+                  en: "The equalizer's curve and sound now match the gain set on each band; neighboring bands used to add up. Your own profiles with neighboring bands adjusted may sound lighter. Profiles imported from AutoEq keep their original sound.",
+                  es: "La curva y el sonido del ecualizador ahora coinciden con la ganancia ajustada en cada banda; antes, las bandas vecinas se sumaban. Tus perfiles con bandas vecinas ajustadas pueden sonar más ligeros. Los importados de AutoEq mantienen su sonido original."),
             .init(kind: .new,
                   pt: "Equalizador no sistema todo ou só nos apps que você escolher: o novo cartão “Onde aplicar” tem a mesma lista de apps do áudio espacial, e cada dispositivo guarda a sua escolha.",
                   en: "Equalizer for the whole system or only for the apps you choose: the new “Where to apply” card has the same app list as spatial audio, and each device remembers its choice.",
